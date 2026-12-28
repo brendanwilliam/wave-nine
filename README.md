@@ -64,6 +64,10 @@ A perfect rep through wave 9 is 57 CS and 1,071 gold. Ending at level 6 makes it
 - Killing jungle camps or enemy champions during the drill.
 - A new patch. Every gold value and timing is in `wavenine/rules.py`, currently for patch 26.24.
 
+## Minion pictures
+
+The app comes with its own simple icons. To use other art, open "Use your own minion pictures" under the wave list and pick a picture for each minion. They are saved in `~/.wavenine/art` on your computer and aren't part of this repo, so its MIT license doesn't cover them.
+
 ## Your data
 
 Reps are in `~/.wavenine/reps.db`. Raw logs of the last 60 are in `~/.wavenine/logs`. After an update that changes the counting, `python3 -m wavenine recount` fixes the saved reps that still have a log.

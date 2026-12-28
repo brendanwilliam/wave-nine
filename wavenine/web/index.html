@@ -56,8 +56,20 @@ button:hover, select:hover { border-color: var(--mist); }
 .m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
 .m .kl { fill: none; stroke: var(--cut); }
 .m.got { --c: var(--gold); }
-.m.likely, .m.miss { --c: #7b5560; }
-.m .x { stroke: var(--lost); stroke-width: 3; stroke-linecap: round; fill: none; }
+.m image { filter: grayscale(1) brightness(.95) opacity(.7); }
+.m.got image { filter: none; }
+.lane.pics .wave:not(.here) { height: 58px; }
+.lane.pics .wave:not(.here) svg { height: 46px; }
+@media (min-width: 641px) { .lane.pics .wave, .ends.pics { grid-template-columns: 22px 360px minmax(0, 1fr) 150px; } }
+.artbox { margin-top: 20px; }
+.artbox summary { cursor: pointer; width: fit-content; }
+.artbox ul { list-style: none; padding: 0; margin: 12px 0 0; display: flex; flex-wrap: wrap; gap: 12px 32px; }
+.artbox li { display: flex; align-items: center; gap: 10px; color: var(--ink); }
+.artbox li img { height: 40px; }
+.artbox input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.artbox label { border: 1px solid var(--line); background: var(--bank); border-radius: 6px; padding: 7px 12px; cursor: pointer; font-size: 14px; }
+.artbox input:focus-visible + label { outline: 2px solid var(--gold); outline-offset: 2px; }
+.m .x { stroke: #f0584c; stroke-width: 3.500; stroke-linecap: round; fill: none; }
 .m .q { stroke: var(--lost); stroke-width: 1.6; stroke-dasharray: 3 3; fill: none; }
 @media (prefers-reduced-motion: reduce) { .bar9 i { transition: none; } }
 .key { display: flex; flex-wrap: wrap; gap: 6px 20px; }
@@ -131,6 +143,10 @@ footer p { max-width: 80ch; }
   <div class="ends" id="ends9" hidden><span><i style="font-style:normal">Enemy base</i><i style="font-style:normal">Middle of lane (estimate)</i></span></div>
   <ol class="lane" id="lane"></ol>
   <div class="key small quiet" id="key"></div>
+  <details class="artbox small quiet"><summary>Use your own minion pictures</summary>
+    <p>Pick a PNG, JPG or WebP for each minion. See-through backgrounds look best. Pictures stay on this computer. They show in gray, turn to full color when you catch the minion, and get a red strike when you miss it.</p>
+    <ul id="artlist"></ul><p id="arterr" role="alert"></p>
+  </details>
   <table class="tally" id="tally"></table>
   <p class="small quiet" id="notes"></p>
 
@@ -186,11 +202,12 @@ const ICON = {
     <circle class="k" cx="15" cy="22.500" r="8.200"/><circle class="l" stroke-width="2.400" cx="15" cy="22.500" r="6"/>
     <path class="l" stroke-width="1.500" d="M15 16.500v12M9 22.500h12"/><circle class="f" cx="15" cy="22.500" r="2"/>`,
 };
+let art = {};
 function mark(kind, state, x, y, scale = 1) {
   const w = kind === 'cannon' ? 40 : 32, m = w / 2;
-  const over = state === 'miss' ? `<path class="x" d="M${m - 8} 8l16 16m0-16l-16 16"/>`
+  const over = state === 'miss' ? `<path class="x" d="M${m - 12} 28L${m + 12} 4"/>`
     : state === 'likely' ? `<rect class="q" x="1" y="1" width="${w - 2}" height="30" rx="5"/>` : '';
-  return `<g class="m ${state}" transform="translate(${x} ${y}) scale(${scale})">${ICON[kind]}${over}</g>`;
+  return `<g class="m ${state}" transform="translate(${x} ${y}) scale(${scale})">${art[kind] ? `<image href="/art/${kind}?v=${art[kind]}" width="${w}" height="32"/>` : ICON[kind]}${over}</g>`;
 }
 const emptyWaves = () => Array.from({ length: 9 }, (_, i) => ({
   wave: i + 1, got: { melee: 0, caster: 0, cannon: 0 }, of: { melee: 3, caster: 3, cannon: i % 3 === 2 ? 1 : 0 } }));
@@ -236,7 +253,7 @@ function drawLane(waves, p, clockNow) {
       : lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : '');
   });
 }
-$('key').innerHTML = [['caster', '', 'Caster'], ['cannon', '', 'Cannon'], ['melee', '', 'Melee'], ['caster', 'got', 'Caught'], ['caster', 'likely', 'Probably missed'], ['caster', 'miss', 'Missed']]
+const drawKey = () => $('key').innerHTML = [['caster', '', 'Caster'], ['cannon', '', 'Cannon'], ['melee', '', 'Melee'], ['caster', 'got', 'Caught'], ['caster', 'likely', 'Probably missed'], ['caster', 'miss', 'Missed']]
   .map(([k, s, name]) => `<span><svg viewBox="0 0 ${k === 'cannon' ? 40 : 32} 32">${mark(k, s, 0, 0)}</svg>${name}</span>`).join('');
 
 function drawTally(t, live) {
@@ -268,6 +285,7 @@ function render(s) {
         `${r.champion}, ${STYLE[r.style].toLowerCase()}. ${r.style_why}. ` + (r.six_at ? `Level 6 at ${clock(r.six_at)}. ` : 'You did not reach level 6. ') + 'Press Reset Game to go again.');
     }
   }
+  if (JSON.stringify(art) !== JSON.stringify(s.art)) { art = s.art; drawKey(); drawArt(); for (const id of ['lane', 'ends9']) $(id).classList.toggle('pics', Object.keys(art).length > 0); }
   if (s.demo) notes = ['Demo: this game and the history below are made up.'].concat(notes);
   drawLane(waves, live ? s.lane : null, s.clock); drawTally(totals, live);
   $('cs').innerHTML = totals ? `${totals.cs}<span> / ${live ? totals.of : totals.of} CS</span>` : '';
@@ -359,6 +377,19 @@ $('reps').addEventListener('click', async e => {
   if (e.target.dataset.del && confirm('Delete this rep? This cannot be undone.')) { await post(`/api/reps/${e.target.dataset.del}/delete`); loadReps(); }
 });
 $('ends').onchange = async e => { const pick = e.target; await post('/api/settings', { include_six_wave: pick.value === 'true' }); pick.blur(); };
+function drawArt() {
+  $('artlist').innerHTML = ['caster', 'cannon', 'melee'].map(k => `<li>${art[k] ? `<img src="/art/${k}?v=${art[k]}" alt="">` : ''}${NAMES[k]}
+    <input type="file" id="pic-${k}" data-kind="${k}" accept="image/png,image/jpeg,image/webp"><label for="pic-${k}">${art[k] ? 'Change' : 'Choose picture'}</label>
+    ${art[k] ? `<button data-clear="${k}">Remove</button>` : ''}</li>`).join('');
+}
+$('artlist').addEventListener('change', async e => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reply = await fetch('/api/art/' + e.target.dataset.kind, { method: 'POST', headers: { 'Content-Type': file.type }, body: file }).catch(() => null);
+  $('arterr').textContent = reply && reply.ok ? '' : reply ? (await reply.json()).error : 'That picture could not be sent. Try one under 8 MB.';
+});
+$('artlist').addEventListener('click', e => { if (e.target.dataset.clear) post(`/api/art/${e.target.dataset.clear}/delete`); });
+drawKey(); drawArt();
 $('lanepick').onchange = async e => { const pick = e.target; await post('/api/settings', { lane: pick.value }); pick.blur(); };
 $('metric').onchange = $('champ').onchange = drawProgress;
 $('more').onclick = () => { showAll = !showAll; drawReps(); };

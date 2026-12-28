@@ -11,6 +11,7 @@ import webbrowser
 from pathlib import Path
 
 from . import demo, server
+from .art import Art
 from .live import LiveClient, NotReady
 from .store import Store
 from .tracker import Snapshot, Tracker
@@ -24,6 +25,7 @@ class App:
         self.store, self.demo = store, is_demo
         self.lock = threading.Lock()
         self.saved = 0
+        self.art = Art(Path.home() / ".wavenine" / "art")
         self.tracker = Tracker(self._save, store.get("include_six_wave", True),
                                store.get("lane", "auto"), store.get("last_lane", "mid"))
 
@@ -46,7 +48,7 @@ class App:
         with self.lock:
             state = self.tracker.state()
             state.update(demo=self.demo, saved=self.saved, include_six_wave=self.tracker.include_six_wave,
-                         lane_choice=self.tracker.lane_choice)
+                         lane_choice=self.tracker.lane_choice, art=self.art.versions())
             return state
 
     def run(self):
