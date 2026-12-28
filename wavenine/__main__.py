@@ -1,4 +1,4 @@
-"""python3 -m wavenine [--demo] [--port 5190] [--no-browser] | replay <log>"""
+"""python3 -m wavenine [--demo] [--port 5190] [--no-browser] | recount | replay <log>"""
 
 import argparse
 import gzip
@@ -63,23 +63,38 @@ class App:
             time.sleep(max(0.02, POLL - (time.monotonic() - began)))
 
 
-def replay(path):
-    """Recount a saved raw log, for checking a rep or a rule change."""
+def replay(path, include_six_wave=True):
+    """Count a saved raw log again and return its rep, or None."""
     results = []
-    tracker = Tracker(lambda r, s: results.append(r))
+    tracker = Tracker(lambda r, s: results.append(r), include_six_wave)
     with gzip.open(path, "rt") as rows:
         for line in rows:
             row = json.loads(line)
             row[12], row[13] = tuple(row[12]), tuple(row[13])
             tracker.feed(Snapshot(*row))
     tracker.game_over()
-    print(json.dumps([{k: r[k] for k in ("champion", "style", "clock", "totals", "drift", "notes")}
-                      for r in results], indent=2))
+    return results[0] if results else None
+
+
+def recount(store):
+    """Fix saved reps after the counting rules change."""
+    done = 0
+    old = {r["id"]: r for r in store.reps()}
+    for path in sorted(store.logs.glob("rep-*.jsonl.gz")):
+        rep_id = int(path.name.split("-")[1].split(".")[0])
+        if rep_id in old:
+            result = replay(path, old[rep_id]["include_six_wave"])
+            if result and store.update(rep_id, result):
+                print(f"Rep {rep_id}: {old[rep_id]['totals']['cs']} CS before, {result['totals']['cs']} CS now")
+                done += 1
+    print(f"Recounted {done} rep{'' if done == 1 else 's'}.")
 
 
 def main():
     if sys.argv[1:2] == ["replay"] and len(sys.argv) == 3:
-        return replay(sys.argv[2])
+        return print(json.dumps(replay(sys.argv[2]), indent=2))
+    if sys.argv[1:] == ["recount"]:
+        return recount(Store(Path.home() / ".wavenine"))
     args = argparse.ArgumentParser(prog="wavenine")
     args.add_argument("--demo", action="store_true", help="play a pretend game, saved nowhere")
     args.add_argument("--port", type=int, default=5190)

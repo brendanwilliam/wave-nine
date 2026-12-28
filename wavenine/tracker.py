@@ -5,7 +5,7 @@ from collections import Counter
 from dataclasses import astuple, dataclass
 
 from . import rules
-from .gold import decode
+from .gold import explain
 
 FIRST_KILL_CLOCK = 45.0      # no minion can reach you before this
 DEFAULT_TRAVEL = 25.0        # spawn to lane, until your first kill refines it
@@ -41,11 +41,15 @@ class Rep:
         self.old_anchor = snap.t      # earliest it could have been
         self.last_wave = rules.LEVEL_SIX_WAVE if include_six_wave else rules.LEVEL_SIX_WAVE - 1
         self.include_six_wave = include_six_wave
-        self.kills = []               # (clock, type, gold)
+        self.kills = []               # (clock, type, gold paid, full price)
+        self.low_rate = None          # 0.75 or 0.67 if League is paying less
+        self.full_price_at = None     # clock when that penalty ended
         self.casts = 0
         self.points = 0
         self.max_level = snap.level
+        self.two_at = None
         self.six_at = None
+        self.counting = True
         self.other_gold = 0.0
         self.notes = set()
         self.cs_base_ok = snap.cs == 0
@@ -65,12 +69,20 @@ class Rep:
     def left(self, clock):
         waves = self.spawned(clock)
         cannons = Counter(rules.cannon_gold(w) for w in waves if rules.is_cannon_wave(w))
-        cannons -= Counter(k[2] for k in self.kills if k[1] == "cannon")
+        cannons -= Counter(k[3] for k in self.kills if k[1] == "cannon")
         return (3 * len(waves) - self.count("melee"),
                 3 * len(waves) - self.count("caster"),
                 list(cannons.elements()))
 
     def travel(self):
+        """Seconds from spawn until a wave starts fighting in your lane."""
+        if self.two_at is not None:
+            # XP comes even from minions you miss, so level 2 marks the start of wave 2
+            # better than your first kill does. Less XP means it takes a minion or two more.
+            late = {0.75: 3, 0.67: 6}.get(self.low_rate, 0)
+            guess = self.two_at - rules.spawn_time(2) - late - 4
+            if 18 <= guess <= 40:
+                return min(38.0, max(20.0, guess))
         if not self.kills:
             return DEFAULT_TRAVEL
         return min(38.0, max(20.0, self.kills[0][0] - rules.FIRST_WAVE - 4))
@@ -85,7 +97,7 @@ class Rep:
             rows.append({"wave": w, "of": rules.wave_counts(w), "got": dict.fromkeys(rules.TYPES, 0),
                          "gold": rules.wave_gold(w), "spawned": spawn <= clock,
                          "settled": final or clock >= spawn + rules.WAVE_INTERVAL + travel + 8})
-        for at, kind, gold in self.kills:
+        for at, kind, _, gold in self.kills:
             room = [r for r in rows if r["got"][kind] < r["of"][kind]]
             if kind == "cannon":
                 room = [r for r in room if rules.cannon_gold(r["wave"]) == gold]
@@ -98,18 +110,20 @@ class Rep:
         rows = self.waves(clock, final)
         of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] for r in rows) for k in rules.TYPES}
         got = {k: self.count(k) for k in rules.TYPES}
-        earned = sum(k[2] for k in self.kills)
-        available = 0
-        for r in rows:
-            available += r["gold"] if r["settled"] else self._gold(r)
+        lost = sum((r["of"][k] - r["got"][k]) * self.price(k, r["wave"])
+                   for r in rows if r["settled"] for k in rules.TYPES)
         return {"got": got, "missed": {k: max(0, of[k] - got[k]) for k in rules.TYPES},
                 "cs": sum(got.values()), "of": sum(of.values()),
-                "gold": earned, "gold_missed": max(0, available - earned)}
+                "gold": round(sum(k[2] for k in self.kills), 1), "gold_missed": round(lost, 1)}
 
-    @staticmethod
-    def _gold(row):
-        return (row["got"]["melee"] * rules.MELEE_GOLD + row["got"]["caster"] * rules.CASTER_GOLD
-                + row["got"]["cannon"] * rules.cannon_gold(row["wave"]))
+    def price(self, kind, wave):
+        """What a missed minion would have paid you."""
+        full = {"melee": rules.MELEE_GOLD, "caster": rules.CASTER_GOLD, "cannon": rules.cannon_gold(wave)}[kind]
+        if self.low_rate is None:
+            return full
+        about = rules.spawn_time(wave) + self.travel() + 12
+        reduced = self.full_price_at is None or about < self.full_price_at
+        return full * self.low_rate if reduced else full
 
     # --- autos or abilities ----------------------------------------------
     def style(self):
@@ -228,9 +242,14 @@ class Tracker:
             rep.casts += 1
         if snap.level - prev.level > 1:
             rep.notes.add("Levels were added with the Practice Tool")
+        if rep.low_rate and rep.full_price_at is None \
+                and snap.level >= dict(rules.LANE_PENALTIES)[rep.low_rate]:
+            rep.full_price_at = clock
+        if snap.level >= 2 and rep.two_at is None:
+            rep.two_at = clock
         if snap.level >= 6 and rep.six_at is None:
             rep.six_at = clock
-        if snap.cs > prev.cs and rep.cs_base_ok and snap.cs % 10 == 0:
+        if snap.cs > prev.cs and rep.cs_base_ok and rep.counting and snap.cs % 10 == 0:
             rep.checks.append((len(rep.kills), snap.cs))
         self._end_if_over(rep, snap, clock)
 
@@ -244,43 +263,54 @@ class Tracker:
 
     def _gold(self, rep, prev, snap, delta, dt, shopping):
         gate = snap.t - rep.old_anchor
-        expected = max(0.0, dt) / rules.PASSIVE_INTERVAL if self.passive_started else 0.0
+        paying = dt if self.passive_started else min(dt, snap.t - rep.anchor - rules.PASSIVE_START)
+        expected = max(0.0, paying) / rules.PASSIVE_INTERVAL
         fighting = gate >= FIRST_KILL_CLOCK and not rep.done and not shopping \
             and snap.takedowns == prev.takedowns
-        melee, caster, cannons = rep.left(gate) if fighting else (0, 0, [])
+        left = rep.left(gate) if fighting else (0, 0, [])
         bonus = 1 if rules.CULL in prev.items else 0
         most = int(max(0.0, dt) / rules.PASSIVE_INTERVAL) + 3
-        found = decode(delta, expected, melee, caster, cannons, bonus, most)
+        penalty_over = rep.low_rate and snap.level >= dict(rules.LANE_PENALTIES)[rep.low_rate]
+        usual = 1.0 if penalty_over else rep.low_rate or (1.0 if rep.kills else None)
+        found = explain(delta, expected, left, bonus, most, prev.level, snap.level, usual)
         if found is None:
             if not rep.done and not shopping:
                 rep.other_gold += delta
                 if delta >= 5000:
                     rep.notes.add("Gold was added with the Practice Tool")
             return
-        m, c, cannon, ticks = found
+        kills, ticks, _ = found
+        # One tick beside a kill could be a misread price, so it can't set the clock.
+        if kills and ticks == 1 and not self.passive_started:
+            ticks = 0
         if ticks and not self.passive_started:
             self.passive_started = True
             true_anchor = snap.t - rules.PASSIVE_START - (ticks - 1) * rules.PASSIVE_INTERVAL
             if abs(true_anchor - rep.anchor) > 2 and not rep.other_gold:
                 shift = rep.anchor - true_anchor
-                rep.kills = [(k[0] + shift, k[1], k[2]) for k in rep.kills]
+                rep.kills = [(k[0] + shift,) + k[1:] for k in rep.kills]
                 rep.anchor = true_anchor
+                rep.two_at = rep.two_at and rep.two_at + shift
             rep.old_anchor = rep.anchor
         clock = snap.t - rep.anchor
-        # Stopping at level 6: the minion that levels you belongs to wave 9.
-        if not rep.include_six_wave and prev.level < 6 <= snap.level \
-                and clock > rules.spawn_time(rules.LEVEL_SIX_WAVE) + 15:
+        # Once the next wave reaches lane, kills no longer belong to this rep. That
+        # matters when lost XP pushes level 6 past the last wave being counted.
+        if clock > rules.spawn_time(rep.last_wave + 1) + rep.travel() - 1:
+            rep.counting = rep.counting and not kills
             return
-        rep.kills += [(clock, "melee", rules.MELEE_GOLD)] * m
-        rep.kills += [(clock, "caster", rules.CASTER_GOLD)] * c
-        rep.kills += [(clock, "cannon", g) for g in cannon]
+        for kind, paid, full in kills:
+            rep.kills.append((clock, kind, paid, full))
+            if paid < full:
+                rep.low_rate = rep.low_rate or round(paid / full, 2)
 
     # --- finishing --------------------------------------------------------------
     def _end_if_over(self, rep, snap, clock):
         full = sum(sum(rules.wave_counts(w).values()) for w in range(1, rep.last_wave + 1))
-        over = clock >= HARD_STOP or (rep.include_six_wave and len(rep.kills) == full)
+        limit = HARD_STOP + (60 if rep.low_rate == 0.67 else 0)    # support XP is cut until level 5
+        over = clock >= limit or (rep.include_six_wave and len(rep.kills) == full)
         if rep.six_at is not None:
-            over = over or not rep.include_six_wave or clock >= rep.six_at + FINISH_AFTER_SIX
+            over = over or not rep.include_six_wave or clock >= min(
+                rep.six_at + FINISH_AFTER_SIX, rules.spawn_time(rep.last_wave + 1) + rep.travel() + 6)
         if over:
             self._finish(snap, complete=True)
 
@@ -296,6 +326,10 @@ class Tracker:
             rep.notes.add("Level 6 came too early for a solo lane")
         if snap.champion in rules.GOLD_CHAMPIONS:
             rep.notes.add(f"{snap.champion} earns extra gold, so counts may be off")
+        if rep.low_rate:
+            ends = dict(rules.LANE_PENALTIES)[rep.low_rate]
+            rep.notes.add(f"Minions paid {round(100 - 100 * rep.low_rate)}% less until level {ends}, "
+                          "League's penalty for farming outside your assigned role's lane")
         for rune, name in rules.GOLD_RUNES.items():
             if rune in snap.runes:
                 rep.notes.add(f"{name} adds gold, so counts may be off")
@@ -314,7 +348,7 @@ class Tracker:
             "style": style, "style_sure": sure, "style_why": why, "casts": rep.casts,
             "totals": rep.totals(clock, final=complete),
             "waves": rep.waves(clock, final=complete),
-            "checks": len(rep.checks), "drift": drift, "other_gold": round(rep.other_gold, 1),
+            "low_rate": rep.low_rate, "checks": len(rep.checks), "drift": drift, "other_gold": round(rep.other_gold, 1),
             "notes": sorted(rep.notes), "patch": rules.PATCH,
         }
         self.on_rep(self.last_result, rep.samples)

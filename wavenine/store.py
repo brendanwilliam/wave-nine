@@ -51,6 +51,18 @@ class Store:
             out.append(rep)
         return out
 
+    def update(self, rep_id, result):
+        """Replace a rep's counts after a recount. A style you set by hand stays."""
+        with self.lock:
+            row = self.db.execute("SELECT data, style, style_fixed FROM reps WHERE id=?", (rep_id,)).fetchone()
+            if row is None:
+                return False
+            result = dict(result, started_at=json.loads(row[0])["started_at"])
+            style = row[1] if row[2] else result["style"]
+            self.db.execute("UPDATE reps SET data=?, style=? WHERE id=?", (json.dumps(result), style, rep_id))
+            self.db.commit()
+        return True
+
     def set_style(self, rep_id, style):
         with self.lock:
             self.db.execute("UPDATE reps SET style=?, style_fixed=1 WHERE id=?", (style, rep_id))

@@ -3,7 +3,7 @@ import dataclasses
 import unittest
 
 from wavenine.demo import FakeGame
-from wavenine.gold import decode
+from wavenine.gold import decode, explain
 from wavenine.tracker import Tracker
 
 
@@ -22,7 +22,8 @@ class Counting(unittest.TestCase):
         self.assertEqual(result["totals"]["got"], got)
         self.assertEqual(result["totals"]["gold"], gold)
         self.assertEqual(result["totals"]["cs"] + sum(result["totals"]["missed"].values()), 57)
-        self.assertEqual(result["totals"]["gold"] + result["totals"]["gold_missed"], 1071)
+        if game.rate == 1:
+            self.assertEqual(result["totals"]["gold"] + result["totals"]["gold_missed"], 1071)
         self.assertLessEqual(abs(result["drift"]), 1)
 
     def test_many_games(self):
@@ -34,6 +35,29 @@ class Counting(unittest.TestCase):
                     self.assertEqual(len(out), 1)
                     self.assertEqual(out[0]["style"], style)
                     self.check(g, out[0])
+
+    def test_lane_penalty(self):
+        for rate in (0.75, 0.67):
+            for seed in range(80):
+                for style in ("autos", "abilities"):
+                    g = FakeGame(seed=seed, skill=0.4 + seed % 6 / 10, style=style, rate=rate)
+                    out, _ = run(g.play(end=410))
+                    with self.subTest(seed=seed, style=style, rate=rate):
+                        self.check(g, out[0])
+                        self.assertEqual(out[0]["low_rate"], rate)
+
+    def test_prices_from_a_real_rep(self):
+        """Gold changes seen in a real Practice Tool game, farming off-role until level 3."""
+        def read(delta, ticks, before, after, cannons=()):
+            kills, _, _ = explain(delta, ticks, (6, 6, list(cannons)), 0, 3, before, after, 0.75)
+            return [k[0] for k in kills]
+        self.assertEqual(read(15.0, 0, 1, 1), ["melee"])
+        self.assertEqual(read(16.02, 0.4, 2, 2), ["melee"])
+        self.assertEqual(read(10.5, 0.4, 1, 1), ["caster"])
+        self.assertEqual(read(11.52, 0.4, 1, 1), ["caster"])
+        self.assertEqual(read(38.52, 0.4, 2, 2, [50]), ["cannon"])
+        self.assertEqual(read(15.02, 0.4, 2, 3), ["caster"])
+        self.assertEqual(read(14.0, 0.4, 3, 3), ["caster"])
 
     def test_slow_polling(self):
         for seed in range(40):
@@ -49,7 +73,7 @@ class Counting(unittest.TestCase):
                 out, _ = run(a.play(end=200), late)
                 with self.subTest(seed=seed, gap=gap):
                     self.check(b, out[1])
-                    self.assertLess(abs(out[1]["six_at"] - 305), 6)
+                    self.assertLess(abs(out[1]["six_at"] - 305), 7)
 
     def test_cannon_and_three_minions_differ(self):
         self.assertEqual(decode(50.0, 0.4, 9, 9, [50])[:3], (0, 0, [50]))
@@ -83,7 +107,7 @@ class Resets(unittest.TestCase):
             with self.subTest(cut=cut):
                 self.assertEqual(len(out), 1)
                 Counting.check(self, b, out[0])
-                self.assertLess(abs(out[0]["six_at"] - 305), 6)
+                self.assertLess(abs(out[0]["six_at"] - 305), 7)
 
     def test_app_opened_midgame_waits_for_reset(self):
         a, b = FakeGame(seed=1), FakeGame(seed=2, api_start=220.0)

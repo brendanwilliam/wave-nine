@@ -173,7 +173,7 @@ function drawTally(t, live) {
   const row = k => `<tr><td>${NAMES[k]}</td><td>${t.got[k]}</td><td class="${t.missed[k] ? 'lost' : ''}">${t.missed[k]}</td></tr>`;
   $('tally').innerHTML = `<thead><tr><th>${live ? 'So far' : 'This rep'}</th><th>Caught</th><th>Missed</th></tr></thead><tbody>`
     + ['melee', 'caster', 'cannon'].map(row).join('')
-    + `<tr class="sum"><td>Gold from minions</td><td>${t.gold}</td><td class="${t.gold_missed ? 'lost' : ''}">${t.gold_missed}</td></tr></tbody>`;
+    + `<tr class="sum"><td>Gold from minions</td><td>${Math.round(t.gold)}</td><td class="${t.gold_missed ? 'lost' : ''}">${Math.round(t.gold_missed)}</td></tr></tbody>`;
 }
 
 function render(s) {
@@ -259,7 +259,7 @@ function drawProgress() {
     const box = plot.getBoundingClientRect(), px = e.clientX - box.left;
     let i = 0; list.forEach((_, n) => { if (Math.abs(x(n) - px) < Math.abs(x(i) - px)) i = n; });
     const r = list[i], t = r.totals;
-    tip.innerHTML = `<strong>${t.cs} / ${t.of} CS</strong><br><span class="dot ${r.style}"></span>${STYLE[r.style]}, ${esc(r.champion)}<br>${t.gold_missed} gold missed<br><span class="quiet">${day(r)}</span>`;
+    tip.innerHTML = `<strong>${t.cs} / ${t.of} CS</strong><br><span class="dot ${r.style}"></span>${STYLE[r.style]}, ${esc(r.champion)}<br>${Math.round(t.gold_missed)} gold missed<br><span class="quiet">${day(r)}</span>`;
     tip.style.display = 'block';
     tip.style.left = Math.min(Math.max(0, x(i) + 12), box.width - tip.offsetWidth) + 'px';
     tip.style.top = T + 'px';
@@ -280,7 +280,7 @@ function drawReps() {
     return `<tr><td>${when}</td><td>${esc(r.champion)}${notes.map(n => `<span class="note">${esc(n)}</span>`).join('')}</td>
       <td><span class="dot ${r.style}"></span><select data-id="${r.id}" aria-label="Style"${r.style_fixed ? '' : ` title="${esc(r.style_why)}"`}>${Object.keys(STYLE).map(k => `<option value="${k}"${k === r.style ? ' selected' : ''}>${STYLE[k]}</option>`).join('')}</select></td>
       <td><strong>${t.cs}</strong><span class="quiet"> / ${t.of}</span></td>${cell('melee')}${cell('caster')}${cell('cannon')}
-      <td>${t.gold}</td><td>${t.gold_missed}</td><td>${r.six_at ? clock(r.six_at) : 'No'}</td><td><button data-del="${r.id}">Delete</button></td></tr>`;
+      <td>${Math.round(t.gold)}</td><td>${Math.round(t.gold_missed)}</td><td>${r.six_at ? clock(r.six_at) : 'No'}</td><td><button data-del="${r.id}">Delete</button></td></tr>`;
   }).join('');
   $('reps').innerHTML = `<table class="reps"><thead><tr><th>When</th><th>Champion</th><th>Style</th><th>CS</th><th>Melee</th><th>Caster</th><th>Cannon</th><th>Gold</th><th>Gold missed</th><th>Level 6</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
 }

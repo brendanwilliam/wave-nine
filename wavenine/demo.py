@@ -14,11 +14,12 @@ class FakeGame:
     this rep begins, so a value above 0 plays a reset that didn't rewind it."""
 
     def __init__(self, seed=1, skill=0.85, style="autos", api_start=0.0, resource="MANA",
-                 champion="Ahri", spend_points=None, buy=True, travel=27.0):
+                 champion="Ahri", spend_points=None, buy=True, travel=27.0, rate=1.0):
         rng = random.Random(seed)
         self.api_start, self.style, self.resource, self.champion = api_start, style, resource, champion
         self.spend = style == "abilities" if spend_points is None else spend_points
-        self.buy = buy
+        self.buy, self.rate = buy, rate
+        self.penalty_ends = dict(rules.LANE_PENALTIES).get(rate, 0)
         self.deaths = []             # (clock, kind, gold, caught)
         for w in range(1, 14):
             at = rules.spawn_time(w) + travel
@@ -34,11 +35,19 @@ class FakeGame:
                     self.deaths[i] = (at, "caster", 14, True)
         self.answer = self.deaths[:sum(7 if rules.is_cannon_wave(w) else 6 for w in range(1, 10))]
         self.deaths = sorted(self.deaths)
+        self.share, xp = {}, 0       # what each minion pays, given the lane penalty
+        for death in self.deaths:
+            low = xp < LEVELS[self.penalty_ends - 1] if self.penalty_ends else False
+            gain = XP[death[1]] * (rate if low else 1)
+            if low and xp + gain >= LEVELS[self.penalty_ends - 1]:
+                low = False          # the minion that levels you pays full price
+            self.share[death[:3]] = rate if low else 1.0
+            xp += gain
 
     def truth(self):
         """What really happened in waves 1-9, to compare the tracker with."""
         got = {k: sum(1 for d in self.answer if d[1] == k and d[3]) for k in rules.TYPES}
-        return got, sum(d[2] for d in self.answer if d[3])
+        return got, round(sum(d[2] * self.share[d[:3]] for d in self.answer if d[3]), 1)
 
     def at(self, clock):
         gold, xp, cs = 500.0, 0, 0
@@ -48,9 +57,10 @@ class FakeGame:
             gold += rules.PASSIVE_TICK * (int((clock - rules.PASSIVE_START) / 0.5) + 1)
         for at, kind, value, caught in self.deaths:
             if at <= clock:
-                xp += XP[kind]
+                share = self.share[(at, kind, value)]
+                xp += XP[kind] * (share if share < 1 else 1)
                 if caught:
-                    gold += value
+                    gold += value * share
                     cs += 1
         level = max(i + 1 for i, need in enumerate(LEVELS) if xp >= need)
         mana = 400.0 + 25 * level
