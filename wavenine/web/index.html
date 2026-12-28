@@ -32,28 +32,26 @@ button:hover, select:hover { border-color: var(--mist); }
 .cs { text-align: right; font-size: 64px; line-height: 1; font-weight: 700; }
 .cs span { font-size: 24px; font-weight: 500; color: var(--mist); }
 
-.field { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin: 28px 0 14px; }
-.field.solo { grid-template-columns: minmax(0, 640px); }
-.road { position: relative; height: 448px; background: var(--bank); border-radius: 6px; overflow: hidden; }
-.road::before { content: ""; position: absolute; left: 24%; top: 0; bottom: 0; width: 176px; margin-left: -88px; background: var(--river); opacity: .55; }
-.field.solo .road { display: none; }
-.road .end { position: absolute; right: 16px; font-size: 14px; color: var(--mist); }
-.goal { position: absolute; left: 8px; right: 8px; bottom: 8px; height: 156px; border: 2px solid var(--gold); border-radius: 6px; }
-.squad { position: absolute; left: 0; right: 0; top: 0; height: 156px; display: grid; grid-template-columns: 48% minmax(0, 1fr); align-items: center;
-  transition: transform .35s linear, opacity .35s; }
-.squad svg { height: 140px; width: 100%; display: block; }
-.squad.wait svg { opacity: .4; }
-.squad p { margin: 0; padding-right: 16px; color: var(--mist); }
-.squad strong { display: block; font-size: 20px; font-weight: 600; color: var(--ink); }
-.squad .big { display: block; font-size: 32px; line-height: 1.2; font-weight: 700; color: var(--ink); }
-.lane { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.wave { display: grid; grid-template-columns: 22px minmax(0, 250px) minmax(0, 1fr); gap: 12px; align-items: center; height: 46px; padding: 0 14px;
+.ends { display: grid; grid-template-columns: 22px 250px minmax(0, 1fr) 150px; gap: 20px; padding: 0 16px; margin: 28px 0 6px; font-size: 14px; color: var(--mist); }
+.ends span { grid-column: 3; display: flex; justify-content: space-between; }
+.ends[hidden] { display: none; }
+.lane { list-style: none; margin: 0 0 14px; padding: 0; display: grid; gap: 4px; }
+.ends[hidden] + .lane { margin-top: 28px; }
+.wave { display: grid; grid-template-columns: 22px 250px minmax(0, 1fr) 150px; gap: 20px; align-items: center; height: 46px; padding: 0 16px;
   background: var(--bank); border-radius: 4px; }
-.wave.here { box-shadow: inset 0 0 0 2px var(--gold); }
-.wave.walk { outline: 2px dashed var(--gold); outline-offset: -2px; }
+.wave[hidden] { display: none; }
 .wave svg { display: block; width: 100%; height: 34px; }
 .wave b { font-weight: 600; }
-.wave span { text-align: right; font-size: 14px; color: var(--mist); white-space: nowrap; }
+.wave .say { text-align: right; font-size: 15px; color: var(--mist); white-space: nowrap; }
+.wave.walk .say { color: var(--ink); font-weight: 600; }
+.wave.here { height: 136px; box-shadow: inset 0 0 0 2px var(--gold); }
+.wave.here svg { height: 116px; }
+.wave.here .say { color: var(--ink); }
+.bar9 { height: 10px; border-radius: 5px; background: var(--line); overflow: hidden; }
+.bar9 i { display: block; height: 100%; width: 100%; background: var(--gold); transform-origin: left; transition: transform .35s linear; }
+.wave.here .bar9, .wave.over .bar9 { display: none; }
+.count { display: none; font-size: 40px; line-height: 1.1; font-weight: 700; }
+.wave.here .count { display: block; }
 .m { --c: #6d859c; --cut: var(--bank); color: var(--c); }
 .m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
 .m .kl { fill: none; stroke: var(--cut); }
@@ -61,7 +59,7 @@ button:hover, select:hover { border-color: var(--mist); }
 .m.likely, .m.miss { --c: #7b5560; }
 .m .x { stroke: var(--lost); stroke-width: 3; stroke-linecap: round; fill: none; }
 .m .q { stroke: var(--lost); stroke-width: 1.6; stroke-dasharray: 3 3; fill: none; }
-@media (prefers-reduced-motion: reduce) { .squad { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .bar9 i { transition: none; } }
 .key { display: flex; flex-wrap: wrap; gap: 6px 20px; }
 .key svg { width: 26px; height: 26px; vertical-align: -8px; margin-right: 6px; }
 
@@ -99,8 +97,10 @@ footer p { max-width: 80ch; }
 @media (max-width: 640px) {
   main { padding: 16px 16px 40px; }
   .status { font-size: 23px; } .cs { font-size: 44px; } .cs span { font-size: 18px; }
-  .field, .field.solo { grid-template-columns: minmax(0, 1fr); } .road { height: 400px; } .squad, .goal { height: 140px; } .squad svg { height: 124px; }
-  .wave { grid-template-columns: 14px minmax(0, 1fr) 90px; gap: 8px; padding: 0 10px; }
+  .ends { display: none; } .ends + .lane { margin-top: 24px; }
+  .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; height: 50px; align-content: center; }
+  .wave .way { grid-column: 1 / -1; grid-row: 2; } .bar9 { height: 6px; margin-top: 4px; } .wave .say { font-size: 14px; }
+  .wave svg { height: 28px; } .wave.here { height: 150px; } .wave.here svg { height: 100px; } .wave.here .way { grid-column: 2; text-align: center; } .count { font-size: 26px; }
   .tally td { font-size: 16px; } .tally td, .tally th { padding-left: 4px; padding-right: 4px; }
 }
 </style>
@@ -128,10 +128,8 @@ footer p { max-width: 80ch; }
     <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p></div>
     <div class="cs" id="cs"></div>
   </div>
-  <div class="field solo" id="field">
-    <div class="road" id="road"><span class="end" style="top:12px">Enemy base</span><div class="goal"></div></div>
-    <ol class="lane" id="lane"></ol>
-  </div>
+  <div class="ends" id="ends9" hidden><span><i style="font-style:normal">Enemy base</i><i style="font-style:normal">Middle of lane (estimate)</i></span></div>
+  <ol class="lane" id="lane"></ol>
   <div class="key small quiet" id="key"></div>
   <table class="tally" id="tally"></table>
   <p class="small quiet" id="notes"></p>
@@ -209,51 +207,34 @@ const formation = w => `<svg viewBox="0 0 124 116" role="img" aria-label="${desc
 const line = w => `<svg viewBox="0 0 258 32" preserveAspectRatio="xMinYMid meet" role="img" aria-label="${describe(w)}">`
   + each(w, 'caster', n => [n * 35, 0]) + each(w, 'cannon', () => [109, 0]) + each(w, 'melee', n => [156 + n * 35, 0]) + '</svg>';
 
-const squads = {};
-function squad(w, top, css, html) {
-  let el = squads[w.wave];
-  if (!el) {
-    el = squads[w.wave] = document.createElement('div');
-    $('road').appendChild(el);
-    el.innerHTML = '<div></div><p></p>';
-  }
-  el.className = 'squad ' + css;
-  el.style.transform = `translateY(${top}px)`;
-  const art = formation(w);
-  if (el.art !== art) { el.firstChild.innerHTML = el.art = art; }
-  const text = `<strong>Wave ${w.wave}${w.of.cannon ? ', cannon' : ''}</strong>${html}`;
-  if (el.text !== text) { el.lastChild.innerHTML = el.text = text; }
-}
+const rows = Array.from({ length: 9 }, () => {
+  const li = document.createElement('li');
+  li.innerHTML = '<b></b><div class="art"></div><div class="way"><div class="bar9" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="count"></div></div><span class="say"></span>';
+  $('lane').appendChild(li);
+  const [num, art, way, say] = li.children;
+  return { li, num, art, bar: way.firstChild, count: way.lastChild, say };
+});
+const put = (el, html) => { if (el.was !== html) { el.innerHTML = el.was = html; } };
 
-function drawRoad(waves, p, next) {
-  $('field').classList.toggle('solo', !p);
-  const show = new Set();
-  if (p) {
-    const goal = document.querySelector('.goal'), end = goal.offsetTop, stop = end - goal.offsetHeight - 4;
-    for (const w of p.walking) {
-      show.add(w.wave);
-      squad(waves[w.wave - 1], Math.round(w.progress * stop), '', `Arrives in about<span class="big">${Math.ceil(w.arrives_in)}s</span>`);
-    }
-    if (!p.walking.length && next) {
-      show.add(next.wave);
-      squad(waves[next.wave - 1], 0, 'wait', `Spawns in<span class="big">${Math.ceil(next.in)}s</span>`);
-    }
-    if (p.middle) {
-      const w = waves[p.middle - 1];
-      show.add(p.middle);
-      squad(w, end, '', `Middle of ${p.name === 'mid' ? 'mid lane' : 'the side lane'}<span class="big">${sum(w.got)} of ${sum(w.of)}</span>`);
-    }
-  }
-  for (const n of Object.keys(squads)) if (!show.has(+n)) { squads[n].remove(); delete squads[n]; }
-}
-
-function drawLane(waves, p) {
-  $('lane').innerHTML = waves.map(w => {
-    const here = p && w.wave === p.middle, walk = p && p.walking.some(x => x.wave === w.wave);
+/* One row per wave, in order. Upcoming waves fill a bar as they walk to the middle. */
+function drawLane(waves, p, clockNow) {
+  $('ends9').hidden = !p;
+  rows.forEach((row, i) => { row.li.hidden = i >= waves.length; });
+  waves.forEach((w, i) => {
+    const row = rows[i], walk = p && p.walking.find(x => x.wave === w.wave), here = p && w.wave === p.middle;
+    const spawnsIn = 30 * w.wave - clockNow, waiting = p && !walk && spawnsIn > 0;
     const lost = w.settled ? sum(w.of) - sum(w.got) : w.likely ? sum(w.likely) : 0;
-    const note = lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : here ? 'In the middle' : walk ? 'On its way' : '';
-    return `<li class="wave${here ? ' here' : walk ? ' walk' : ''}"><b>${w.wave}</b>${line(w)}<span>${note}</span></li>`;
-  }).join('');
+    row.li.className = 'wave ' + (here ? 'here' : walk ? 'walk' : waiting ? 'wait' : 'over');
+    put(row.num, String(w.wave));
+    put(row.art, here ? formation(w) : line(w));
+    const far = walk ? walk.progress : 0;
+    row.bar.firstChild.style.transform = `scaleX(${far})`;
+    row.bar.setAttribute('aria-valuenow', Math.round(far * 100));
+    row.bar.setAttribute('aria-label', `Wave ${w.wave}, distance walked to the middle`);
+    put(row.count, here ? `${sum(w.got)} of ${sum(w.of)}` : '');
+    put(row.say, here ? 'In the middle' : walk ? `Arrives in ${Math.ceil(walk.arrives_in)}s` : waiting ? `Spawns in ${clock(Math.ceil(spawnsIn))}`
+      : lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : '');
+  });
 }
 $('key').innerHTML = [['caster', '', 'Caster'], ['cannon', '', 'Cannon'], ['melee', '', 'Melee'], ['caster', 'got', 'Caught'], ['caster', 'likely', 'Probably missed'], ['caster', 'miss', 'Missed']]
   .map(([k, s, name]) => `<span><svg viewBox="0 0 ${k === 'cannon' ? 40 : 32} 32">${mark(k, s, 0, 0)}</svg>${name}</span>`).join('');
@@ -288,7 +269,7 @@ function render(s) {
     }
   }
   if (s.demo) notes = ['Demo: this game and the history below are made up.'].concat(notes);
-  drawRoad(waves, live ? s.lane : null, s.next_wave); drawLane(waves, live ? s.lane : null); drawTally(totals, live);
+  drawLane(waves, live ? s.lane : null, s.clock); drawTally(totals, live);
   $('cs').innerHTML = totals ? `${totals.cs}<span> / ${live ? totals.of : totals.of} CS</span>` : '';
   $('notes').textContent = notes.join('. ');
   if (document.activeElement !== $('ends')) $('ends').value = String(s.include_six_wave);
