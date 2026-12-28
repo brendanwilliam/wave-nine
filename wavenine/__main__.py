@@ -1,0 +1,116 @@
+"""python3 -m wavenine [--demo] [--port 5190] [--no-browser] | replay <log>"""
+
+import argparse
+import gzip
+import json
+import sys
+import tempfile
+import threading
+import time
+import webbrowser
+from pathlib import Path
+
+from . import demo, server
+from .live import LiveClient, NotReady
+from .store import Store
+from .tracker import Snapshot, Tracker
+
+POLL = 0.2
+GAME_GONE_AFTER = 8.0        # a shorter gap is treated as a hiccup
+
+
+class App:
+    def __init__(self, store, is_demo=False):
+        self.store, self.demo = store, is_demo
+        self.lock = threading.Lock()
+        self.saved = 0
+        self.tracker = Tracker(self._save, store.get("include_six_wave", True))
+
+    def _save(self, result, samples):
+        self.store.add(result, samples)
+        self.saved += 1
+
+    def set_include_six_wave(self, value):
+        self.store.put("include_six_wave", value)
+        with self.lock:
+            self.tracker.include_six_wave = value
+
+    def state(self):
+        with self.lock:
+            state = self.tracker.state()
+            state.update(demo=self.demo, saved=self.saved, include_six_wave=self.tracker.include_six_wave)
+            return state
+
+    def run(self):
+        client = demo.DemoClient() if self.demo else LiveClient()
+        last_ok = time.monotonic()
+        while True:
+            began = time.monotonic()
+            try:
+                snaps = client.read_many() if self.demo else [client.read()]
+                last_ok = time.monotonic()
+                with self.lock:
+                    for snap in snaps:
+                        self.tracker.feed(snap)
+            except NotReady:
+                if time.monotonic() - last_ok > GAME_GONE_AFTER:
+                    with self.lock:
+                        self.tracker.game_over()
+                        self.tracker.wrong_mode = None
+                    time.sleep(1)
+            except Exception as err:      # keep polling: a bad reply must not end the session
+                print(f"Skipped one reading: {err!r}", file=sys.stderr)
+            time.sleep(max(0.02, POLL - (time.monotonic() - began)))
+
+
+def replay(path):
+    """Recount a saved raw log, for checking a rep or a rule change."""
+    results = []
+    tracker = Tracker(lambda r, s: results.append(r))
+    with gzip.open(path, "rt") as rows:
+        for line in rows:
+            row = json.loads(line)
+            row[12], row[13] = tuple(row[12]), tuple(row[13])
+            tracker.feed(Snapshot(*row))
+    tracker.game_over()
+    print(json.dumps([{k: r[k] for k in ("champion", "style", "clock", "totals", "drift", "notes")}
+                      for r in results], indent=2))
+
+
+def main():
+    if sys.argv[1:2] == ["replay"] and len(sys.argv) == 3:
+        return replay(sys.argv[2])
+    args = argparse.ArgumentParser(prog="wavenine")
+    args.add_argument("--demo", action="store_true", help="play a pretend game, saved nowhere")
+    args.add_argument("--port", type=int, default=5190)
+    args.add_argument("--no-browser", action="store_true")
+    opt = args.parse_args()
+
+    if opt.demo:
+        folder = tempfile.mkdtemp(prefix="wavenine-demo-")
+    else:
+        folder = Path.home() / ".wavenine"
+    store = Store(folder)
+    if opt.demo:
+        for result in demo.sample_history():
+            store.add(result, [])
+    app = App(store, opt.demo)
+    try:
+        httpd = server.make(app, opt.port)
+    except OSError:
+        sys.exit(f"Port {opt.port} is busy. Wave Nine may already be open at "
+                 f"http://127.0.0.1:{opt.port}. If not, try --port {opt.port + 1}.")
+    threading.Thread(target=app.run, daemon=True).start()
+    url = f"http://127.0.0.1:{opt.port}"
+    print(f"Wave Nine is running at {url}\nReps are saved in {folder}\nPress Ctrl+C to stop.")
+    if not opt.no_browser:
+        webbrowser.open(url)
+    try:
+        httpd.serve_forever()
+    except KeyboardInterrupt:
+        with app.lock:
+            app.tracker.game_over()
+
+
+if __name__ == "__main__":
+    main()
