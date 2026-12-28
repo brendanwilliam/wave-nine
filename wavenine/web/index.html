@@ -17,6 +17,7 @@ body { margin: 0; background: var(--river); color: var(--ink);
 main { max-width: 1120px; margin: 0 auto; padding: 24px 24px 56px; }
 header { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; flex-wrap: wrap; margin-bottom: 28px; }
 h1 { font-size: 20px; font-weight: 700; margin: 0; }
+.opts { display: flex; gap: 10px 20px; flex-wrap: wrap; }
 h2 { font-size: 20px; font-weight: 600; margin: 0; }
 .quiet { color: var(--mist); }
 .small { font-size: 14px; }
@@ -50,6 +51,7 @@ button:hover, select:hover { border-color: var(--mist); }
 .wave b { display: block; font-size: 14px; font-weight: 500; color: var(--mist); margin-top: 6px; }
 .m { fill: none; stroke: #52687d; stroke-width: 1.5; }
 .m.got { fill: var(--gold); stroke: var(--gold); }
+.m.likely { stroke: var(--lost); stroke-dasharray: 3 2; }
 .m.miss { stroke: var(--lost); }
 .x { stroke: var(--lost); stroke-width: 2; stroke-linecap: round; }
 .key { display: flex; flex-wrap: wrap; gap: 6px 20px; }
@@ -98,12 +100,19 @@ footer p { max-width: 80ch; }
 <main>
   <header>
     <h1>Wave Nine</h1>
+    <div class="opts"><label class="small quiet">Lane
+      <select id="lanepick">
+        <option value="auto">detect it</option>
+        <option value="mid">mid</option>
+        <option value="side">top or bot</option>
+      </select>
+    </label>
     <label class="small quiet">End the rep
       <select id="ends">
         <option value="true">after wave 9, the level 6 wave</option>
         <option value="false">the moment I hit level 6</option>
       </select>
-    </label>
+    </label></div>
   </header>
 
   <div class="top">
@@ -171,7 +180,7 @@ function drawPath(p) {
   $('path').hidden = !p;
   if (!p) return;
   const next = p.walking[0];
-  $('where').textContent = [p.middle ? `Wave ${p.middle} is in the middle.` : '',
+  $('where').textContent = [`${p.name === 'mid' ? 'Mid lane' : 'Side lane'}.`, p.middle ? `Wave ${p.middle} is in the middle.` : '',
     next ? `Wave ${next.wave} has spawned and gets there in about ${Math.ceil(next.arrives_in)}s.` : '',
     !p.spawned ? 'No waves have spawned yet.' : ''].filter(Boolean).join(' ');
   $('road').innerHTML = `<span class="chip ${p.middle ? 'mid' : 'none'}" style="left:100%">${p.middle || ''}</span>`
@@ -183,7 +192,7 @@ function drawLane(waves, p) {
     let y = 10, svg = '', said = [];
     for (const kind of TYPES) {
       for (let n = 0; n < w.of[kind]; n++) {
-        svg += mark(kind, n < w.got[kind] ? 'got' : w.settled ? 'miss' : '', 20, kind === 'cannon' ? 67 : y);
+        svg += mark(kind, n < w.got[kind] ? 'got' : w.settled ? 'miss' : n < w.got[kind] + (w.likely || {})[kind] ? 'likely' : '', 20, kind === 'cannon' ? 67 : y);
         if (kind !== 'cannon') y += 19;
       }
       if (kind === 'melee') y = 86;
@@ -193,7 +202,7 @@ function drawLane(waves, p) {
     return `<div class="wave${at}"><svg viewBox="0 0 40 134" role="img" aria-label="Wave ${w.wave}: ${said.join(', ')}">${svg}</svg><b>${w.wave}</b></div>`;
   }).join('');
 }
-$('key').innerHTML = [['melee', '', 'Melee'], ['cannon', '', 'Cannon'], ['caster', '', 'Caster'], ['caster', 'got', 'Caught'], ['caster', 'miss', 'Missed']]
+$('key').innerHTML = [['melee', '', 'Melee'], ['cannon', '', 'Cannon'], ['caster', '', 'Caster'], ['caster', 'got', 'Caught'], ['caster', 'likely', 'Probably missed'], ['caster', 'miss', 'Missed']]
   .map(([k, s, name]) => `<span><svg viewBox="4 4 32 32">${mark(k, s, 20, 20)}</svg>${name}</span>`).join('');
 
 function drawTally(t, live) {
@@ -231,7 +240,8 @@ function render(s) {
   drawPath(live ? s.lane : null); drawLane(waves, live ? s.lane : null); drawTally(totals, live);
   $('cs').innerHTML = totals ? `${totals.cs}<span> / ${live ? totals.of : totals.of} CS</span>` : '';
   $('notes').textContent = notes.join('. ');
-  $('ends').value = String(s.include_six_wave);
+  if (document.activeElement !== $('ends')) $('ends').value = String(s.include_six_wave);
+  if (document.activeElement !== $('lanepick')) $('lanepick').value = s.lane_choice;
   if (saved !== s.saved) { saved = s.saved; loadReps(); }
 }
 
@@ -316,7 +326,8 @@ $('reps').addEventListener('change', async e => { if (e.target.dataset.id) { awa
 $('reps').addEventListener('click', async e => {
   if (e.target.dataset.del && confirm('Delete this rep? This cannot be undone.')) { await post(`/api/reps/${e.target.dataset.del}/delete`); loadReps(); }
 });
-$('ends').onchange = e => post('/api/settings', { include_six_wave: e.target.value === 'true' });
+$('ends').onchange = async e => { const pick = e.target; await post('/api/settings', { include_six_wave: pick.value === 'true' }); pick.blur(); };
+$('lanepick').onchange = async e => { const pick = e.target; await post('/api/settings', { lane: pick.value }); pick.blur(); };
 $('metric').onchange = $('champ').onchange = drawProgress;
 $('more').onclick = () => { showAll = !showAll; drawReps(); };
 $('csv').onclick = () => { location.href = '/api/export.csv'; };

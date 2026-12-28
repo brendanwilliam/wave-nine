@@ -8,7 +8,9 @@ from . import rules
 from .gold import explain
 
 FIRST_KILL_CLOCK = 45.0      # no minion can reach you before this
-DEFAULT_TRAVEL = 25.0        # spawn to lane, until your first kill refines it
+# Seconds after a wave arrives when what you haven't caught is probably dead. Casters go last.
+MISS_LIKELY = {"melee": 25.0, "cannon": 28.0, "caster": 30.0}
+MISS_SURE = 5.0              # after the next wave arrives, it certainly counts as missed
 FINISH_AFTER_SIX = 28.0      # wave 10 starts dying about 30s after wave 9
 HARD_STOP = 345.0            # 5:45, for reps that missed the XP for level 6
 MANA_TYPES = ("MANA", "ENERGY")
@@ -34,11 +36,12 @@ class Snapshot:
 
 
 class Rep:
-    def __init__(self, snap, include_six_wave):
+    def __init__(self, snap, include_six_wave, lane_choice="auto", lane_guess="mid"):
         self.started_at = time.time()
         self.champion = snap.champion
         self.anchor = snap.t          # API time at clock 0:00, best estimate
         self.old_anchor = snap.t      # earliest it could have been
+        self.lane_choice, self.lane_guess = lane_choice, lane_guess
         self.last_wave = rules.LEVEL_SIX_WAVE if include_six_wave else rules.LEVEL_SIX_WAVE - 1
         self.include_six_wave = include_six_wave
         self.kills = []               # (clock, type, gold paid, full price)
@@ -74,56 +77,86 @@ class Rep:
                 3 * len(waves) - self.count("caster"),
                 list(cannons.elements()))
 
-    def travel(self):
-        """Seconds from spawn until a wave starts fighting in your lane."""
-        if self.two_at is not None:
-            # XP comes even from minions you miss, so level 2 marks the start of wave 2
-            # better than your first kill does. Less XP means it takes a minion or two more.
-            late = {0.75: 3, 0.67: 6}.get(self.low_rate, 0)
-            guess = self.two_at - rules.spawn_time(2) - late - 4
-            if 18 <= guess <= 40:
-                return min(38.0, max(20.0, guess))
-        if not self.kills:
-            return DEFAULT_TRAVEL
-        return min(38.0, max(20.0, self.kills[0][0] - rules.FIRST_WAVE - 4))
+    def lane(self):
+        """The lane you picked, or the one your timing points to."""
+        if self.lane_choice in rules.LANES:
+            return self.lane_choice
+        first = self._second_wave_death()
+        if first is not None:
+            return min(rules.LANES, key=lambda n: abs(rules.arrival(n, 2) + rules.FIRST_DEATH - first))
+        if self.kills and self.kills[0][0] - rules.FIRST_WAVE < 35:
+            return "mid"              # too early for a side lane
+        return self.lane_guess
+
+    def _second_wave_death(self):
+        """How long after spawning wave 2 lost its first minion. XP comes even from
+        minions you miss, so level 2 shows it. Reduced XP takes a minion or two more."""
+        if self.two_at is None:
+            return None
+        late = {0.75: 2.5, 0.67: 5}.get(self.low_rate, 0)
+        after = self.two_at - rules.spawn_time(2) - late
+        return after if 24 <= after <= 38 else None
+
+    def arrives(self, wave):
+        """Clock time when a wave reaches the middle."""
+        lane, shift = self.lane(), 0.0
+        first = self._second_wave_death()
+        if first is not None:
+            shift = min(2.0, max(-2.0, first - rules.arrival(lane, 2) - rules.FIRST_DEATH))
+        return rules.spawn_time(wave) + rules.arrival(lane, wave) + shift
 
     def positions(self, clock):
-        """Where the waves are, assuming the lane is even. Waves meet in the middle
-        a few seconds before minions start dying, which is what travel() measures."""
-        travel = self.travel()
+        """Where the waves are, assuming the lane is even."""
         spawned = self.spawned(clock)
-        arrived = [w for w in spawned if rules.spawn_time(w) + travel <= clock]
-        walking = [{"wave": w, "progress": round((clock - rules.spawn_time(w)) / travel, 3),
-                    "arrives_in": round(rules.spawn_time(w) + travel - clock, 1)}
-                   for w in spawned if w not in arrived]
-        return {"spawned": spawned[-1] if spawned else None,
+        arrived = [w for w in spawned if self.arrives(w) <= clock]
+        walking = []
+        for w in spawned:
+            if w not in arrived:
+                start, end = rules.spawn_time(w), self.arrives(w)
+                walking.append({"wave": w, "progress": round((clock - start) / (end - start), 3),
+                                "arrives_in": round(end - clock, 1)})
+        return {"spawned": spawned[-1] if spawned else None, "name": self.lane(),
                 "middle": arrived[-1] if arrived else None, "walking": walking}
 
     def waves(self, clock, final=False):
         """Per-wave result. The API never says which wave a minion came from, so
         a kill goes to the newest wave in lane that still has that type left."""
-        travel = self.travel()
         rows = []
         for w in range(1, self.last_wave + 1):
-            spawn = rules.spawn_time(w)
             rows.append({"wave": w, "of": rules.wave_counts(w), "got": dict.fromkeys(rules.TYPES, 0),
-                         "gold": rules.wave_gold(w), "spawned": spawn <= clock,
-                         "settled": final or clock >= spawn + rules.WAVE_INTERVAL + travel + 8})
+                         "likely": dict.fromkeys(rules.TYPES, 0), "spawned": rules.spawn_time(w) <= clock,
+                         "settled": final or clock >= self.arrives(w + 1) + MISS_SURE})
+        casters = {}
         for at, kind, _, gold in self.kills:
             room = [r for r in rows if r["got"][kind] < r["of"][kind]]
             if kind == "cannon":
                 room = [r for r in room if rules.cannon_gold(r["wave"]) == gold]
-            here = [r for r in room if rules.spawn_time(r["wave"]) + travel <= at]
+            here = [r for r in room if self.arrives(r["wave"]) + 3.5 <= at]
             if here or room:
-                (here[-1] if here else room[0])["got"][kind] += 1
+                row = here[-1] if here else room[0]
+                row["got"][kind] += 1
+                if kind == "caster":
+                    casters.setdefault(row["wave"], []).append(at)
+        for r in rows:
+            if r["settled"]:
+                continue
+            # The API doesn't report deaths. These are minions that are almost surely
+            # gone; if you catch one after all, it moves back by itself.
+            left = {k: r["of"][k] - r["got"][k] for k in rules.TYPES}
+            age = clock - self.arrives(r["wave"])
+            r["likely"] = {k: n if age >= MISS_LIKELY[k] else 0 for k, n in left.items()}
+            # Melee fall first, so two casters down means the melee are gone.
+            shot = casters.get(r["wave"], [])
+            if len(shot) >= 2 and clock >= shot[1] + 4:
+                r["likely"]["melee"] = left["melee"]
         return rows
 
     def totals(self, clock, final=False):
         rows = self.waves(clock, final)
-        of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] for r in rows) for k in rules.TYPES}
+        of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] + r["likely"][k] for r in rows) for k in rules.TYPES}
         got = {k: self.count(k) for k in rules.TYPES}
-        lost = sum((r["of"][k] - r["got"][k]) * self.price(k, r["wave"])
-                   for r in rows if r["settled"] for k in rules.TYPES)
+        lost = sum((r["of"][k] - r["got"][k] if r["settled"] else r["likely"][k]) * self.price(k, r["wave"])
+                   for r in rows for k in rules.TYPES)
         return {"got": got, "missed": {k: max(0, of[k] - got[k]) for k in rules.TYPES},
                 "cs": sum(got.values()), "of": sum(of.values()),
                 "gold": round(sum(k[2] for k in self.kills), 1), "gold_missed": round(lost, 1)}
@@ -133,7 +166,7 @@ class Rep:
         full = {"melee": rules.MELEE_GOLD, "caster": rules.CASTER_GOLD, "cannon": rules.cannon_gold(wave)}[kind]
         if self.low_rate is None:
             return full
-        about = rules.spawn_time(wave) + self.travel() + 12
+        about = self.arrives(wave) + 16
         reduced = self.full_price_at is None or about < self.full_price_at
         return full * self.low_rate if reduced else full
 
@@ -151,9 +184,11 @@ class Rep:
 
 
 class Tracker:
-    def __init__(self, on_rep=None, include_six_wave=True):
+    def __init__(self, on_rep=None, include_six_wave=True, lane_choice="auto", lane_guess="mid"):
         self.on_rep = on_rep or (lambda result, samples: None)
         self.include_six_wave = include_six_wave
+        self.lane_choice = lane_choice      # "auto", "mid" or "side"
+        self.lane_guess = lane_guess        # where the last rep was, until this one shows its lane
         self.prev = None
         self.rep = None
         self.passive_started = False
@@ -218,8 +253,13 @@ class Tracker:
             return "sure" if self.passive_started else "maybe"
         return None
 
+    def set_lane(self, choice):
+        self.lane_choice = choice
+        if self.rep and not self.rep.done:
+            self.rep.lane_choice = choice
+
     def _start(self, snap, at_zero=False):
-        self.rep = Rep(snap, self.include_six_wave)
+        self.rep = Rep(snap, self.include_six_wave, self.lane_choice, self.lane_guess)
         if at_zero:
             self.rep.anchor = self.rep.old_anchor = 0.0
         self.passive_started = False
@@ -307,7 +347,7 @@ class Tracker:
         clock = snap.t - rep.anchor
         # Once the next wave reaches lane, kills no longer belong to this rep. That
         # matters when lost XP pushes level 6 past the last wave being counted.
-        if clock > rules.spawn_time(rep.last_wave + 1) + rep.travel() - 1:
+        if clock > rep.arrives(rep.last_wave + 1) + 1.5:
             rep.counting = rep.counting and not kills
             return
         for kind, paid, full in kills:
@@ -322,7 +362,7 @@ class Tracker:
         over = clock >= limit or (rep.include_six_wave and len(rep.kills) == full)
         if rep.six_at is not None:
             over = over or not rep.include_six_wave or clock >= min(
-                rep.six_at + FINISH_AFTER_SIX, rules.spawn_time(rep.last_wave + 1) + rep.travel() + 6)
+                rep.six_at + FINISH_AFTER_SIX, rep.arrives(rep.last_wave + 1) + 8.5)
         if over:
             self._finish(snap, complete=True)
 
@@ -353,10 +393,11 @@ class Tracker:
         if abs(drift) > 1:
             rep.notes.add(f"Count differs from League's own by up to {abs(drift)}")
         style, sure, why = rep.style()
+        self.lane_guess = rep.lane()
         self.last_result = {
             "started_at": rep.started_at, "champion": rep.champion, "complete": complete,
             "clock": round(clock, 1), "six_at": rep.six_at and round(rep.six_at, 1),
-            "include_six_wave": rep.include_six_wave,
+            "include_six_wave": rep.include_six_wave, "lane": rep.lane(),
             "style": style, "style_sure": sure, "style_why": why, "casts": rep.casts,
             "totals": rep.totals(clock, final=complete),
             "waves": rep.waves(clock, final=complete),

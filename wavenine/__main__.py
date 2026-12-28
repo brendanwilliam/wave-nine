@@ -24,10 +24,12 @@ class App:
         self.store, self.demo = store, is_demo
         self.lock = threading.Lock()
         self.saved = 0
-        self.tracker = Tracker(self._save, store.get("include_six_wave", True))
+        self.tracker = Tracker(self._save, store.get("include_six_wave", True),
+                               store.get("lane", "auto"), store.get("last_lane", "mid"))
 
     def _save(self, result, samples):
         self.store.add(result, samples)
+        self.store.put("last_lane", result["lane"])
         self.saved += 1
 
     def set_include_six_wave(self, value):
@@ -35,10 +37,16 @@ class App:
         with self.lock:
             self.tracker.include_six_wave = value
 
+    def set_lane(self, choice):
+        self.store.put("lane", choice)
+        with self.lock:
+            self.tracker.set_lane(choice)
+
     def state(self):
         with self.lock:
             state = self.tracker.state()
-            state.update(demo=self.demo, saved=self.saved, include_six_wave=self.tracker.include_six_wave)
+            state.update(demo=self.demo, saved=self.saved, include_six_wave=self.tracker.include_six_wave,
+                         lane_choice=self.tracker.lane_choice)
             return state
 
     def run(self):
@@ -63,10 +71,10 @@ class App:
             time.sleep(max(0.02, POLL - (time.monotonic() - began)))
 
 
-def replay(path, include_six_wave=True):
+def replay(path, include_six_wave=True, lane="mid"):
     """Count a saved raw log again and return its rep, or None."""
     results = []
-    tracker = Tracker(lambda r, s: results.append(r), include_six_wave)
+    tracker = Tracker(lambda r, s: results.append(r), include_six_wave, lane_guess=lane)
     with gzip.open(path, "rt") as rows:
         for line in rows:
             row = json.loads(line)
@@ -83,7 +91,7 @@ def recount(store):
     for path in sorted(store.logs.glob("rep-*.jsonl.gz")):
         rep_id = int(path.name.split("-")[1].split(".")[0])
         if rep_id in old:
-            result = replay(path, old[rep_id]["include_six_wave"])
+            result = replay(path, old[rep_id]["include_six_wave"], old[rep_id].get("lane", "mid"))
             if result and store.update(rep_id, result):
                 print(f"Rep {rep_id}: {old[rep_id]['totals']['cs']} CS before, {result['totals']['cs']} CS now")
                 done += 1

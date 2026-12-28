@@ -14,7 +14,7 @@ class FakeGame:
     this rep begins, so a value above 0 plays a reset that didn't rewind it."""
 
     def __init__(self, seed=1, skill=0.85, style="autos", api_start=0.0, resource="MANA",
-                 champion="Ahri", spend_points=None, buy=True, travel=27.0, rate=1.0):
+                 champion="Ahri", spend_points=None, buy=True, lane="mid", early=0.0, rate=1.0):
         rng = random.Random(seed)
         self.api_start, self.style, self.resource, self.champion = api_start, style, resource, champion
         self.spend = style == "abilities" if spend_points is None else spend_points
@@ -22,11 +22,11 @@ class FakeGame:
         self.penalty_ends = dict(rules.LANE_PENALTIES).get(rate, 0)
         self.deaths = []             # (clock, kind, gold, caught)
         for w in range(1, 14):
-            at = rules.spawn_time(w) + travel
+            at = rules.spawn_time(w) + rules.arrival(lane, w) + early
             kinds = ["melee"] * 3 + ["cannon"] * rules.is_cannon_wave(w) + ["caster"] * 3
             for i, kind in enumerate(kinds):
                 gold = {"melee": 20, "caster": 14, "cannon": rules.cannon_gold(w)}[kind]
-                self.deaths.append((at + 7 + i * 3 + rng.random() * 2, kind, gold, rng.random() < skill))
+                self.deaths.append((at + 6 + i * 2.6 + rng.random(), kind, gold, rng.random() < skill))
         if style == "abilities":     # some waves get cleared with one spell
             for w in (4, 7):
                 rows = [i for i, d in enumerate(self.deaths) if d[1] == "caster"][(w - 1) * 3:w * 3]

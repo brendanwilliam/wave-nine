@@ -21,6 +21,19 @@ CASTER_GOLD = 14
 CANNON_BASE_GOLD = 50        # +1 for each upgrade
 UPGRADE_INTERVAL = 90.0
 
+# Seconds from spawn until waves meet in the middle of an even lane. Mid is measured
+# from real reps. Side lanes are longer, and from wave 2 their minions get a speed
+# boost that shrinks a little every wave.
+LANES = ("mid", "side")
+FIRST_DEATH = 6.5            # waves fight about this long before a minion falls
+
+
+def arrival(lane, wave):
+    if lane == "mid":
+        return 22.0
+    return 31.0 if wave == 1 else 26.0 + 0.3 * (wave - 2)
+
+
 # Farming outside your assigned role's lane pays less gold and XP at low levels.
 # (share paid, level at which it ends): most roles since 26.1, support since 26.16.
 LANE_PENALTIES = ((0.75, 3), (0.67, 5))

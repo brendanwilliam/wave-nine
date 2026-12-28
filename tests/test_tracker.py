@@ -29,7 +29,8 @@ class Counting(unittest.TestCase):
     def test_many_games(self):
         for seed in range(150):
             for style in ("autos", "abilities"):
-                g = FakeGame(seed=seed, skill=0.4 + seed % 6 / 10, style=style, travel=22 + seed % 12)
+                g = FakeGame(seed=seed, skill=0.4 + seed % 6 / 10, style=style, lane=("mid", "side")[seed % 2],
+                             early=seed % 5 / 2 - 1)
                 out, _ = run(g.play(end=345.5))
                 with self.subTest(seed=seed, style=style):
                     self.assertEqual(len(out), 1)
@@ -40,7 +41,7 @@ class Counting(unittest.TestCase):
         for rate in (0.75, 0.67):
             for seed in range(80):
                 for style in ("autos", "abilities"):
-                    g = FakeGame(seed=seed, skill=0.4 + seed % 6 / 10, style=style, rate=rate)
+                    g = FakeGame(seed=seed, skill=0.4 + seed % 6 / 10, style=style, rate=rate, lane=("mid", "side")[seed % 2])
                     out, _ = run(g.play(end=410))
                     with self.subTest(seed=seed, style=style, rate=rate):
                         self.check(g, out[0])
@@ -73,7 +74,7 @@ class Counting(unittest.TestCase):
                 out, _ = run(a.play(end=200), late)
                 with self.subTest(seed=seed, gap=gap):
                     self.check(b, out[1])
-                    self.assertLess(abs(out[1]["six_at"] - 305), 7)
+                    self.assertLess(abs(out[1]["six_at"] - 298), 7)
 
     def test_cannon_and_three_minions_differ(self):
         self.assertEqual(decode(50.0, 0.4, 9, 9, [50])[:3], (0, 0, [50]))
@@ -107,7 +108,7 @@ class Resets(unittest.TestCase):
             with self.subTest(cut=cut):
                 self.assertEqual(len(out), 1)
                 Counting.check(self, b, out[0])
-                self.assertLess(abs(out[0]["six_at"] - 305), 7)
+                self.assertLess(abs(out[0]["six_at"] - 298), 7)
 
     def test_app_opened_midgame_waits_for_reset(self):
         a, b = FakeGame(seed=1), FakeGame(seed=2, api_start=220.0)
@@ -135,12 +136,30 @@ class Lane(unittest.TestCase):
         for s in FakeGame(seed=1).play(end=175):
             tracker.feed(s)
             seen[round(s.t)] = tracker.state()["lane"]
-        self.assertEqual(seen[20], {"spawned": None, "middle": None, "walking": []})
+        self.assertEqual(seen[20], {"spawned": None, "name": "mid", "middle": None, "walking": []})
         self.assertEqual((seen[40]["spawned"], seen[40]["middle"]), (1, None))
         self.assertEqual((seen[62]["spawned"], seen[62]["middle"]), (2, 1))
         self.assertEqual([w["wave"] for w in seen[130]["walking"]], [4])
         self.assertEqual((seen[130]["spawned"], seen[130]["middle"]), (4, 3))
         self.assertTrue(all(0 <= w["progress"] < 1 for p in seen.values() for w in p["walking"]))
+
+
+    def test_lane_is_detected(self):
+        for lane in ("mid", "side"):
+            for rate in (1.0, 0.75):
+                for seed in range(20):
+                    guess = "side" if lane == "mid" else "mid"
+                    out, _ = run(FakeGame(seed=seed, lane=lane, rate=rate, skill=0.7).play(end=410), lane_guess=guess)
+                    with self.subTest(lane=lane, rate=rate, seed=seed):
+                        self.assertEqual(out[0]["lane"], lane)
+
+    def test_misses_show_before_the_next_wave_arrives(self):
+        tracker = Tracker()
+        for s in FakeGame(seed=1, skill=0).play(end=83):
+            tracker.feed(s)
+            if s.t < 76:
+                self.assertEqual(sum(tracker.state()["totals"]["missed"].values()), 0)
+        self.assertEqual(sum(tracker.state()["totals"]["missed"].values()), 6)
 
 
 class Styles(unittest.TestCase):
