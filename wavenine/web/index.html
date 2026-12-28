@@ -31,9 +31,21 @@ button:hover, select:hover { border-color: var(--mist); }
 .cs { text-align: right; font-size: 64px; line-height: 1; font-weight: 700; }
 .cs span { font-size: 24px; font-weight: 500; color: var(--mist); }
 
-.lane { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; margin: 28px 0 10px; }
+.path { margin: 30px 0 0; }
+.path[hidden] { display: none; }
+.path p { margin: 0 0 12px; min-height: 1.45em; }
+.road { position: relative; height: 34px; margin: 0 17px; }
+.road::before { content: ""; position: absolute; left: 0; right: 0; top: 16px; height: 2px; background: var(--line); }
+.chip { position: absolute; top: 0; width: 34px; height: 34px; margin-left: -17px; border-radius: 50%; display: grid; place-items: center;
+  font-weight: 700; background: var(--river); border: 2px solid var(--gold); color: var(--gold); }
+.chip.mid { background: var(--gold); color: var(--river); }
+.chip.none { border: 2px dashed var(--line); }
+.ends { display: flex; justify-content: space-between; margin-top: 6px; }
+.lane { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 6px; margin: 20px 0 10px; }
 .wave { background: var(--bank); border-radius: 4px; padding: 10px 4px 8px; text-align: center; border-bottom: 3px solid transparent; }
+.wave.walk { border-bottom: 3px dashed var(--gold); }
 .wave.now { border-bottom-color: var(--gold); }
+.wave.now b { color: var(--ink); font-weight: 700; }
 .wave svg { display: block; width: 100%; height: 132px; }
 .wave b { display: block; font-size: 14px; font-weight: 500; color: var(--mist); margin-top: 6px; }
 .m { fill: none; stroke: #52687d; stroke-width: 1.5; }
@@ -98,6 +110,11 @@ footer p { max-width: 80ch; }
     <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p></div>
     <div class="cs" id="cs"></div>
   </div>
+  <div class="path" id="path" hidden>
+    <p id="where"></p>
+    <div class="road" id="road" aria-hidden="true"></div>
+    <div class="ends small quiet"><span>Enemy base</span><span>Middle of lane (estimate)</span></div>
+  </div>
   <div class="lane" id="lane"></div>
   <div class="key small quiet" id="key"></div>
   <table class="tally" id="tally"></table>
@@ -124,7 +141,7 @@ footer p { max-width: 80ch; }
   </section>
 
   <footer class="small quiet">
-    <p>Where a miss falls between waves is an estimate, because League doesn't report minion deaths. Totals by type come from your gold.</p>
+    <p>Where waves are, and which wave a miss came from, are estimates, because League doesn't report minion positions or deaths. The middle assumes an even lane, so a pushed wave will sit to one side of it. Totals by type come from your gold.</p>
     <p>Wave Nine isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
   </footer>
 </main>
@@ -150,8 +167,19 @@ function mark(kind, state, x, y) {
 const emptyWaves = () => Array.from({ length: 9 }, (_, i) => ({
   wave: i + 1, got: { melee: 0, caster: 0, cannon: 0 }, of: { melee: 3, caster: 3, cannon: i % 3 === 2 ? 1 : 0 } }));
 
-function drawLane(waves) {
-  $('lane').innerHTML = waves.map((w, i) => {
+function drawPath(p) {
+  $('path').hidden = !p;
+  if (!p) return;
+  const next = p.walking[0];
+  $('where').textContent = [p.middle ? `Wave ${p.middle} is in the middle.` : '',
+    next ? `Wave ${next.wave} has spawned and gets there in about ${Math.ceil(next.arrives_in)}s.` : '',
+    !p.spawned ? 'No waves have spawned yet.' : ''].filter(Boolean).join(' ');
+  $('road').innerHTML = `<span class="chip ${p.middle ? 'mid' : 'none'}" style="left:100%">${p.middle || ''}</span>`
+    + p.walking.map(w => `<span class="chip" style="left:${(w.progress * 100).toFixed(1)}%">${w.wave}</span>`).join('');
+}
+
+function drawLane(waves, p) {
+  $('lane').innerHTML = waves.map(w => {
     let y = 10, svg = '', said = [];
     for (const kind of TYPES) {
       for (let n = 0; n < w.of[kind]; n++) {
@@ -161,8 +189,8 @@ function drawLane(waves) {
       if (kind === 'melee') y = 86;
       if (w.of[kind]) said.push(`${w.got[kind]} of ${w.of[kind]} ${kind}`);
     }
-    const now = w.spawned && !w.settled && !(waves[i + 1] || {}).spawned;
-    return `<div class="wave${now ? ' now' : ''}"><svg viewBox="0 0 40 134" role="img" aria-label="Wave ${w.wave}: ${said.join(', ')}">${svg}</svg><b>${w.wave}</b></div>`;
+    const at = !p ? '' : w.wave === p.middle ? ' now' : p.walking.some(x => x.wave === w.wave) ? ' walk' : '';
+    return `<div class="wave${at}"><svg viewBox="0 0 40 134" role="img" aria-label="Wave ${w.wave}: ${said.join(', ')}">${svg}</svg><b>${w.wave}</b></div>`;
   }).join('');
 }
 $('key').innerHTML = [['melee', '', 'Melee'], ['cannon', '', 'Cannon'], ['caster', '', 'Caster'], ['caster', 'got', 'Caught'], ['caster', 'miss', 'Missed']]
@@ -200,7 +228,7 @@ function render(s) {
     }
   }
   if (s.demo) notes = ['Demo: this game and the history below are made up.'].concat(notes);
-  drawLane(waves); drawTally(totals, live);
+  drawPath(live ? s.lane : null); drawLane(waves, live ? s.lane : null); drawTally(totals, live);
   $('cs').innerHTML = totals ? `${totals.cs}<span> / ${live ? totals.of : totals.of} CS</span>` : '';
   $('notes').textContent = notes.join('. ');
   $('ends').value = String(s.include_six_wave);

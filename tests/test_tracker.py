@@ -128,6 +128,21 @@ class Resets(unittest.TestCase):
         Counting.check(self, g, out[0])
 
 
+class Lane(unittest.TestCase):
+    def test_wave_positions(self):
+        tracker = Tracker()
+        seen = {}
+        for s in FakeGame(seed=1).play(end=175):
+            tracker.feed(s)
+            seen[round(s.t)] = tracker.state()["lane"]
+        self.assertEqual(seen[20], {"spawned": None, "middle": None, "walking": []})
+        self.assertEqual((seen[40]["spawned"], seen[40]["middle"]), (1, None))
+        self.assertEqual((seen[62]["spawned"], seen[62]["middle"]), (2, 1))
+        self.assertEqual([w["wave"] for w in seen[130]["walking"]], [4])
+        self.assertEqual((seen[130]["spawned"], seen[130]["middle"]), (4, 3))
+        self.assertTrue(all(0 <= w["progress"] < 1 for p in seen.values() for w in p["walking"]))
+
+
 class Styles(unittest.TestCase):
     def style(self, **kw):
         out, _ = run(FakeGame(seed=5, **kw).play())

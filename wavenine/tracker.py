@@ -87,6 +87,18 @@ class Rep:
             return DEFAULT_TRAVEL
         return min(38.0, max(20.0, self.kills[0][0] - rules.FIRST_WAVE - 4))
 
+    def positions(self, clock):
+        """Where the waves are, assuming the lane is even. Waves meet in the middle
+        a few seconds before minions start dying, which is what travel() measures."""
+        travel = self.travel()
+        spawned = self.spawned(clock)
+        arrived = [w for w in spawned if rules.spawn_time(w) + travel <= clock]
+        walking = [{"wave": w, "progress": round((clock - rules.spawn_time(w)) / travel, 3),
+                    "arrives_in": round(rules.spawn_time(w) + travel - clock, 1)}
+                   for w in spawned if w not in arrived]
+        return {"spawned": spawned[-1] if spawned else None,
+                "middle": arrived[-1] if arrived else None, "walking": walking}
+
     def waves(self, clock, final=False):
         """Per-wave result. The API never says which wave a minion came from, so
         a kill goes to the newest wave in lane that still has that type left."""
@@ -372,6 +384,7 @@ class Tracker:
             "phase": "running", "champion": rep.champion, "clock": clock, "level": snap.level,
             "style": style, "style_sure": sure, "style_why": why,
             "totals": rep.totals(clock), "waves": rep.waves(clock),
+            "lane": rep.positions(clock),
             "next_wave": nxt and {"wave": nxt, "in": rules.spawn_time(nxt) - clock,
                                   "cannon": rules.is_cannon_wave(nxt)},
         }
