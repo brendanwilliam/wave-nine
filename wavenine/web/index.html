@@ -29,7 +29,7 @@ button:hover, select:hover { border-color: var(--mist); }
 .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end; }
 .status { font-size: 30px; line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
 .status + p { margin: 6px 0 0; max-width: 62ch; }
-.cs { text-align: right; font-size: 64px; line-height: 1; font-weight: 700; }
+.cs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 40px; white-space: nowrap; font-size: 64px; line-height: 1; font-weight: 700; }
 .cs span { font-size: 24px; font-weight: 500; color: var(--mist); }
 
 .ends { display: grid; grid-template-columns: 22px 340px minmax(0, 1fr) 130px; gap: 20px; padding: 0 16px; margin: 28px 0 6px; font-size: 14px; color: var(--mist); }
@@ -117,7 +117,8 @@ footer { margin-top: 56px; border-top: 1px solid var(--line); padding-top: 16px;
 footer p { max-width: 80ch; }
 @media (max-width: 640px) {
   main { padding: 16px 16px 40px; }
-  .status { font-size: 23px; } .cs { font-size: 44px; } .cs span { font-size: 18px; }
+  .top { grid-template-columns: minmax(0, 1fr); gap: 14px; } .cs { justify-content: space-between; gap: 8px 16px; }
+  .status { font-size: 23px; } .cs { font-size: 40px; } .cs span { font-size: 18px; }
   .ends { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; margin-top: 20px; font-size: 13px; } .ends .far { display: none; }
   .wave, .lane.pics .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; height: 58px; }
   .wave svg, .lane.pics .wave svg { height: 28px; } .wave .say { grid-column: 3; grid-row: 1; font-size: 14px; } .wave b { grid-row: 1; }
@@ -309,7 +310,8 @@ function render(s) {
   if (JSON.stringify(art) !== JSON.stringify(s.art)) { art = s.art; drawKey(); drawArt(); for (const id of ['lane', 'ends9']) $(id).classList.toggle('pics', Object.keys(art).length > 0); }
   if (s.demo) notes = ['Demo: this game and the history below are made up.'].concat(notes);
   drawLane(waves, live ? s.lane : null, s.clock); drawTally(totals, live);
-  $('cs').innerHTML = totals ? `${totals.cs}<span> / ${live ? totals.of : totals.of} CS</span>` : '';
+  const score = (got, of, what) => `<div>${got}<span> / ${of} ${what}</span></div>`;
+  $('cs').innerHTML = totals ? score(totals.cs, totals.of, 'CS') + score(Math.round(totals.gold), Math.round(totals.gold + totals.gold_missed), 'gold') : '';
   $('notes').textContent = notes.join('. ');
   if (document.activeElement !== $('ends')) $('ends').value = String(s.include_six_wave);
   if (document.activeElement !== $('lanepick')) $('lanepick').value = s.lane_choice;
