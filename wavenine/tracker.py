@@ -124,10 +124,10 @@ class Rep:
         rows = []
         for w in range(1, self.last_wave + 1):
             rows.append({"wave": w, "of": rules.wave_counts(w), "got": dict.fromkeys(rules.TYPES, 0),
-                         "likely": dict.fromkeys(rules.TYPES, 0), "earned": 0.0, "spawned": rules.spawn_time(w) <= clock,
+                         "likely": dict.fromkeys(rules.TYPES, 0), "spawned": rules.spawn_time(w) <= clock,
                          "settled": final or clock >= self.arrives(w + 1) + MISS_SURE})
         casters = {}
-        for at, kind, paid, gold in self.kills:
+        for at, kind, _, gold in self.kills:
             room = [r for r in rows if r["got"][kind] < r["of"][kind]]
             if kind == "cannon":
                 room = [r for r in room if rules.cannon_gold(r["wave"]) == gold]
@@ -135,15 +135,8 @@ class Rep:
             if here or room:
                 row = here[-1] if here else room[0]
                 row["got"][kind] += 1
-                row["earned"] += paid
                 if kind == "caster":
                     casters.setdefault(row["wave"], []).append(at)
-        for r in rows:                # what you earned, plus what the rest pays at your current prices
-            share = self.share(r["wave"])
-            rest = sum((r["of"][k] - r["got"][k]) * self.price(k, r["wave"]) for k in rules.TYPES)
-            r["earned"] = round(r["earned"], 1)
-            r["worth"] = {"gold": round(r["earned"] + rest, 1),
-                          "xp": round(sum(rules.XP[k] * n for k, n in r["of"].items()) * share)}
         for r in rows:
             if r["settled"]:
                 continue
@@ -156,17 +149,21 @@ class Rep:
             shot = casters.get(r["wave"], [])
             if len(shot) >= 2 and clock >= shot[1] + 4:
                 r["likely"]["melee"] = left["melee"]
+        for r in rows:
+            gone = {k: r["of"][k] - r["got"][k] if r["settled"] else r["likely"][k] for k in rules.TYPES}
+            r["gold_missed"] = {k: round(n * self.price(k, r["wave"]), 1) for k, n in gone.items()}
         return rows
 
     def totals(self, clock, final=False):
         rows = self.waves(clock, final)
         of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] + r["likely"][k] for r in rows) for k in rules.TYPES}
         got = {k: self.count(k) for k in rules.TYPES}
-        lost = sum((r["of"][k] - r["got"][k] if r["settled"] else r["likely"][k]) * self.price(k, r["wave"])
-                   for r in rows for k in rules.TYPES)
+        lost = {k: round(sum(r["gold_missed"][k] for r in rows), 1) for k in rules.TYPES}
+        earned = {k: round(sum(x[2] for x in self.kills if x[1] == k), 1) for k in rules.TYPES}
         return {"got": got, "missed": {k: max(0, of[k] - got[k]) for k in rules.TYPES},
                 "cs": sum(got.values()), "of": sum(of.values()),
-                "gold": round(sum(k[2] for k in self.kills), 1), "gold_missed": round(lost, 1)}
+                "gold": round(sum(x[2] for x in self.kills), 1), "gold_missed": round(sum(lost.values()), 1),
+                "gold_by": earned, "gold_missed_by": lost}
 
     def price(self, kind, wave):
         """What a missed minion would have paid you."""

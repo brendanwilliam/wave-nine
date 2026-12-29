@@ -69,11 +69,6 @@ def wave_counts(wave):
     return {"melee": 3, "caster": 3, "cannon": 1 if is_cannon_wave(wave) else 0}
 
 
-def wave_gold(wave):
-    gold = 3 * MELEE_GOLD + 3 * CASTER_GOLD
-    return gold + (cannon_gold(wave) if is_cannon_wave(wave) else 0)
-
-
 # Consumables leave the inventory when used, which is not a shop transaction.
 CONSUMABLES = {2003, 2010, 2031, 2033, 2055, 2138, 2139, 2140, 2150, 2151, 2152}
 TRINKETS = {3340, 3363, 3364}
