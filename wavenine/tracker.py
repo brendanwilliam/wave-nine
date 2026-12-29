@@ -124,10 +124,10 @@ class Rep:
         rows = []
         for w in range(1, self.last_wave + 1):
             rows.append({"wave": w, "of": rules.wave_counts(w), "got": dict.fromkeys(rules.TYPES, 0),
-                         "likely": dict.fromkeys(rules.TYPES, 0), "spawned": rules.spawn_time(w) <= clock,
+                         "likely": dict.fromkeys(rules.TYPES, 0), "earned": 0.0, "spawned": rules.spawn_time(w) <= clock,
                          "settled": final or clock >= self.arrives(w + 1) + MISS_SURE})
         casters = {}
-        for at, kind, _, gold in self.kills:
+        for at, kind, paid, gold in self.kills:
             room = [r for r in rows if r["got"][kind] < r["of"][kind]]
             if kind == "cannon":
                 room = [r for r in room if rules.cannon_gold(r["wave"]) == gold]
@@ -135,11 +135,14 @@ class Rep:
             if here or room:
                 row = here[-1] if here else room[0]
                 row["got"][kind] += 1
+                row["earned"] += paid
                 if kind == "caster":
                     casters.setdefault(row["wave"], []).append(at)
-        for r in rows:                # what the whole wave pays at your current prices
+        for r in rows:                # what you earned, plus what the rest pays at your current prices
             share = self.share(r["wave"])
-            r["worth"] = {"gold": round(rules.wave_gold(r["wave"]) * share, 1),
+            rest = sum((r["of"][k] - r["got"][k]) * self.price(k, r["wave"]) for k in rules.TYPES)
+            r["earned"] = round(r["earned"], 1)
+            r["worth"] = {"gold": round(r["earned"] + rest, 1),
                           "xp": round(sum(rules.XP[k] * n for k, n in r["of"].items()) * share)}
         for r in rows:
             if r["settled"]:

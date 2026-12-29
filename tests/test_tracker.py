@@ -153,6 +153,16 @@ class Lane(unittest.TestCase):
             self.assertEqual(waves[0]["worth"], first)
             self.assertEqual(waves[5]["worth"], {"gold": 153, "xp": 354})
 
+    def test_wave_gold_adds_up(self):
+        for rate in (1.0, 0.75, 0.67):
+            for seed in range(15):
+                out, _ = run(FakeGame(seed=seed, skill=0.7, rate=rate).play(end=410))
+                rep = out[0]
+                with self.subTest(rate=rate, seed=seed):
+                    self.assertAlmostEqual(sum(w["earned"] for w in rep["waves"]), rep["totals"]["gold"], delta=0.6)
+                    self.assertAlmostEqual(sum(w["worth"]["gold"] - w["earned"] for w in rep["waves"]),
+                                           rep["totals"]["gold_missed"], delta=0.6)
+
     def test_lane_is_detected(self):
         for lane in ("mid", "side"):
             for rate in (1.0, 0.75):

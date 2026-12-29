@@ -53,7 +53,9 @@ button:hover, select:hover { border-color: var(--mist); }
 .wave.here .bar9, .wave.over .bar9 { display: none; }
 .count { display: none; gap: 4px 28px; font-size: 15px; color: var(--mist); white-space: nowrap; }
 .count strong { font-size: 22px; font-weight: 700; color: var(--ink); }
-.wave.here .count { display: flex; align-items: baseline; }
+.wave.here .count, .wave.over .count { display: flex; align-items: baseline; }
+.count span:nth-child(1) { min-width: 118px; } .count span:nth-child(2) { min-width: 132px; }
+.wave.over .count strong { font-size: 18px; font-weight: 600; color: var(--mist); }
 .m { --c: #6d859c; --cut: var(--bank); color: var(--c); }
 .m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
 .m .kl { fill: none; stroke: var(--cut); }
@@ -114,7 +116,7 @@ footer p { max-width: 80ch; }
   .ends { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; margin-top: 20px; font-size: 13px; } .ends .far { display: none; }
   .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; height: 50px; align-content: center; }
   .wave .way { grid-column: 1 / -1; grid-row: 2; } .bar9 { height: 6px; margin-top: 4px; } .wave .say { font-size: 14px; }
-  .wave svg { height: 28px; } .lane.pics .wave { height: 58px; } .lane.pics .wave svg { height: 28px; } .count { font-size: 13px; line-height: 1.3; gap: 14px; } .count strong { font-size: 16px; }
+  .wave svg { height: 28px; } .lane.pics .wave { height: 58px; } .lane.pics .wave svg { height: 28px; } .count { font-size: 13px; line-height: 1.3; gap: 14px; } .count strong, .wave.over .count strong { font-size: 16px; } .count span:nth-child(n) { min-width: 0; }
   .tally td { font-size: 16px; } .tally td, .tally th { padding-left: 4px; padding-right: 4px; }
 }
 </style>
@@ -247,7 +249,9 @@ function drawLane(waves, p, clockNow) {
     row.bar.firstChild.style.transform = `scaleX(${far})`;
     row.bar.setAttribute('aria-valuenow', Math.round(far * 100));
     row.bar.setAttribute('aria-label', `Wave ${w.wave}, distance walked to the middle`);
-    put(row.count, here ? `<span><strong>${sum(w.got)}</strong> of ${sum(w.of)} caught</span><span><strong>${Math.round(w.worth.gold)}</strong> gold</span><span><strong>${w.worth.xp}</strong> XP</span>` : '');
+    const part = (x, y, what) => `<span><strong>${Math.round(x)}/${Math.round(y)}</strong> ${what}</span>`;
+    put(row.count, w.worth && (here || row.li.classList.contains('over'))
+      ? part(sum(w.got), sum(w.of), 'minions') + part(w.earned, w.worth.gold, 'gold') + (here ? `<span><strong>${w.worth.xp}</strong> XP</span>` : '') : '');
     put(row.say, here ? 'In the middle' : walk ? `Arrives in ${Math.ceil(walk.arrives_in)}s` : waiting ? `Spawns in ${clock(Math.ceil(spawnsIn))}`
       : lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : '');
   });
