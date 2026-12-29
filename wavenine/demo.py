@@ -6,7 +6,7 @@ from . import rules
 from .tracker import Snapshot
 
 XP = rules.XP
-LEVELS = [0, 280, 660, 1140, 1720, 2400, 3180]
+LEVELS = rules.LEVEL_XP[:7]
 
 
 class FakeGame:
@@ -14,12 +14,13 @@ class FakeGame:
     this rep begins, so a value above 0 plays a reset that didn't rewind it."""
 
     def __init__(self, seed=1, skill=0.85, style="autos", api_start=0.0, resource="MANA",
-                 champion="Ahri", spend_points=None, buy=True, lane="mid", early=0.0, rate=1.0):
+                 champion="Ahri", spend_points=None, buy=True, lane="mid", early=0.0, rate=1.0, see_xp=False):
         rng = random.Random(seed)
         self.api_start, self.style, self.resource, self.champion = api_start, style, resource, champion
         self.spend = style == "abilities" if spend_points is None else spend_points
         self.buy, self.rate = buy, rate
         self.penalty_ends = dict(rules.LANE_PENALTIES).get(rate, 0)
+        self.see_xp = see_xp         # act as if the screen reader is on
         self.deaths = []             # (clock, kind, gold, caught)
         for w in range(1, 14):
             at = rules.spawn_time(w) + rules.arrival(lane, w) + early
@@ -71,7 +72,17 @@ class FakeGame:
             gold=round(gold, 4), level=level, points=level if self.spend and clock > 12 else 0,
             resource=mana, resource_max=400.0 + 25 * level, resource_type=self.resource, hp=600.0,
             cs=cs // 10 * 10, takedowns=0,
-            items=(1056, 2003, 2003, 3340) if self.buy and clock > 8 else (3340,), runes=())
+            items=(1056, 2003, 2003, 3340) if self.buy and clock > 8 else (3340,), runes=(),
+            xp=self._fill(xp, level, clock) if self.see_xp else None)
+
+    @staticmethod
+    def _fill(xp, level, clock):
+        """The XP bar as the screen reader sees it: slightly off, and hidden at the very start."""
+        if level >= 7:
+            return None
+        low, high = rules.LEVEL_XP[level - 1:level + 1]
+        fill = (xp - low) / (high - low)
+        return -1.0 if fill < 0.06 else min(1.0, fill + 0.003 * (hash(round(clock, 1)) % 3 - 1))
 
     def play(self, start=0.0, end=350.0, step=0.2):
         clock = start
@@ -85,13 +96,13 @@ class DemoClient:
 
     def __init__(self, speed=6, poll=0.2):
         self.step, self.n, self.api = speed * poll / 6, 0, 0.0
-        self.per_read = 6
+        self.per_read, self.xp_on = 6, False
         self._next()
 
     def _next(self):
         self.n += 1
         self.game = FakeGame(seed=self.n + 40, skill=0.82, style="autos" if self.n % 2 else "abilities",
-                             api_start=self.api, champion="Ahri" if self.n % 2 else "Viktor")
+                             api_start=self.api, see_xp=self.xp_on, champion="Ahri" if self.n % 2 else "Viktor")
         self.clock = 0.0
 
     def read_many(self):

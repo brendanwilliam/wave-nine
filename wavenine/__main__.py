@@ -1,6 +1,7 @@
-"""python3 -m wavenine [--demo] [--port 5190] [--no-browser] | recount | replay <log>"""
+"""python3 -m wavenine [--demo] [--port 5190] [--no-browser] | recount | xptest | replay <log>"""
 
 import argparse
+import dataclasses
 import gzip
 import json
 import sys
@@ -15,6 +16,7 @@ from .art import Art
 from .live import LiveClient, NotReady
 from .store import Store
 from .tracker import Snapshot, Tracker
+from .xpreader import XpReader
 
 POLL = 0.2
 GAME_GONE_AFTER = 8.0        # a shorter gap is treated as a hiccup
@@ -24,6 +26,10 @@ class App:
     def __init__(self, store, is_demo=False):
         self.store, self.demo = store, is_demo
         self.lock = threading.Lock()
+        self.xp = XpReader(Path.home() / ".wavenine")
+        self.xp_on = store.get("read_xp", False)
+        if self.xp_on and not is_demo:
+            self.xp.turn(True)
         self.saved = 0
         self.art = Art(Path.home() / ".wavenine" / "art")
         self.tracker = Tracker(self._save, store.get("include_six_wave", True),
@@ -44,11 +50,18 @@ class App:
         with self.lock:
             self.tracker.set_lane(choice)
 
+    def set_read_xp(self, on):
+        self.store.put("read_xp", on)
+        self.xp_on = on
+        if not self.demo:            # the demo pretends, and never looks at the screen
+            self.xp.turn(on)
+
     def state(self):
         with self.lock:
             state = self.tracker.state()
             state.update(demo=self.demo, saved=self.saved, include_six_wave=self.tracker.include_six_wave,
-                         lane_choice=self.tracker.lane_choice, art=self.art.versions())
+                         lane_choice=self.tracker.lane_choice, art=self.art.versions(),
+                         read_xp=self.xp_on, xp_message=self.xp.message() if not self.demo else "")
             return state
 
     def run(self):
@@ -57,8 +70,13 @@ class App:
         while True:
             began = time.monotonic()
             try:
-                snaps = client.read_many() if self.demo else [client.read()]
+                if self.demo:
+                    client.xp_on = self.xp_on
+                    snaps = client.read_many()
+                else:
+                    snaps = [dataclasses.replace(client.read(), xp=self.xp.value)]
                 last_ok = time.monotonic()
+                self.xp.playing = True
                 with self.lock:
                     for snap in snaps:
                         self.tracker.feed(snap)
@@ -67,6 +85,7 @@ class App:
                     with self.lock:
                         self.tracker.game_over()
                         self.tracker.wrong_mode = None
+                    self.xp.playing = False
                     time.sleep(1)
             except Exception as err:      # keep polling: a bad reply must not end the session
                 print(f"Skipped one reading: {err!r}", file=sys.stderr)
@@ -100,7 +119,32 @@ def recount(store):
     print(f"Recounted {done} rep{'' if done == 1 else 's'}.")
 
 
+def xp_test():
+    """Check the XP bar reader against the game on screen, and save what it sees."""
+    reader = XpReader(Path.home() / ".wavenine")
+    reader.turn(True)
+    said, until = None, time.monotonic() + 120
+    while time.monotonic() < until:
+        if reader.message() != said:
+            said = reader.message()
+            print(said)
+        if reader.state in ("error", "no_swift", "not_mac"):
+            break
+        if reader.state in ("reading", "not_found"):
+            until = min(until, time.monotonic() + 10)
+            value = reader.value
+            print("  no reading" if value is None else "  under 6%" if value < 0 else f"  {100 * value:.1f}% of the way to the next level")
+            time.sleep(1)
+        time.sleep(0.2)
+    reader.save_picture()
+    if reader.frame:
+        print(f"What it saw: {reader.folder / 'xp-view.png'}")
+    reader.turn(False)
+
+
 def main():
+    if sys.argv[1:] == ["xptest"]:
+        return xp_test()
     if sys.argv[1:2] == ["replay"] and len(sys.argv) == 3:
         return print(json.dumps(replay(sys.argv[2]), indent=2))
     if sys.argv[1:] == ["recount"]:
@@ -133,6 +177,7 @@ def main():
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
+        app.xp.turn(False)
         with app.lock:
             app.tracker.game_over()
 

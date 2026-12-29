@@ -87,6 +87,8 @@ def make(app, port):
                 app.store.set_style(int(hit[1]), body["style"])
             elif self.path == "/api/settings" and isinstance(body.get("include_six_wave"), bool):
                 app.set_include_six_wave(body["include_six_wave"])
+            elif self.path == "/api/settings" and isinstance(body.get("read_xp"), bool):
+                app.set_read_xp(body["read_xp"])
             elif self.path == "/api/settings" and body.get("lane") in ("auto", "mid", "side"):
                 app.set_lane(body["lane"])
             else:

@@ -5,6 +5,7 @@ import unittest
 from wavenine.demo import FakeGame
 from wavenine.gold import decode, explain
 from wavenine.tracker import Tracker
+from wavenine.xp import XpLedger
 
 
 def run(*games, tracker=None, **kw):
@@ -84,6 +85,41 @@ class Counting(unittest.TestCase):
         g = FakeGame(seed=3, skill=1.0)
         out, _ = run(g.play(), include_six_wave=False)
         self.assertEqual((out[0]["totals"]["cs"], out[0]["totals"]["of"]), (50, 50))
+
+
+class XpMisses(unittest.TestCase):
+    def test_every_miss_is_found_quickly(self):
+        for rate in (1.0, 0.75, 0.67):
+            for seed in range(24):
+                g = FakeGame(seed=seed, skill=0.5 + seed % 5 / 10, style=("autos", "abilities")[seed % 2],
+                             lane=("mid", "side")[seed // 2 % 2], rate=rate, see_xp=True)
+                out, waits, seen = [], [], 0
+                real = sorted(d[0] for d in g.answer if not d[3])
+                tracker = Tracker(lambda r, s: out.append(r))
+                for s in g.play(end=410):
+                    tracker.feed(s)
+                    if tracker.rep and not tracker.rep.done:
+                        rep = tracker.rep
+                        for at, _ in tracker.rep.misses[seen:len(real)]:
+                            waits.append(at - real[seen])
+                            seen += 1
+                with self.subTest(rate=rate, seed=seed):
+                    self.assertEqual(out[0]["totals"]["got"], g.truth()[0])
+                    self.assertGreaterEqual(seen, len(real) - 1)
+                    self.assertLessEqual(len(rep.misses), len(real) + 2)
+                    if waits:
+                        self.assertLess(sorted(waits)[len(waits) // 2], 2.5)
+
+    def test_falls_back_to_timing_when_the_bar_disappears(self):
+        g = FakeGame(seed=2, skill=0, see_xp=True)
+        tracker = Tracker()
+        for s in g.play(end=115):
+            tracker.feed(dataclasses.replace(s, xp=None) if s.t > 75 else s)
+        self.assertFalse(tracker.state()["by_xp"])
+        self.assertEqual(sum(tracker.state()["totals"]["missed"].values()), 12)
+
+    def test_xp_from_elsewhere_is_not_a_miss(self):
+        self.assertIsNone(XpLedger.explain(200, {"melee": 2, "caster": 0, "cannon": 0}, [1.0]))
 
 
 class Resets(unittest.TestCase):

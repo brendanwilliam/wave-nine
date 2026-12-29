@@ -6,6 +6,7 @@ from dataclasses import astuple, dataclass
 
 from . import rules
 from .gold import explain
+from .xp import XpLedger
 
 FIRST_KILL_CLOCK = 45.0      # no minion can reach you before this
 # Seconds after a wave arrives when what you haven't caught is probably dead. Casters go last.
@@ -33,6 +34,7 @@ class Snapshot:
     takedowns: int
     items: tuple
     runes: tuple
+    xp: float = None         # fill of the XP bar if the screen reader is on
 
 
 class Rep:
@@ -47,6 +49,8 @@ class Rep:
         self.kills = []               # (clock, type, gold paid, full price)
         self.low_rate = None          # 0.75 or 0.67 if League is paying less
         self.full_price_at = None     # clock when that penalty ended
+        self.xp = XpLedger()
+        self.misses = []              # (clock, type) found from XP
         self.casts = 0
         self.points = 0
         self.max_level = snap.level
@@ -124,7 +128,8 @@ class Rep:
         rows = []
         for w in range(1, self.last_wave + 1):
             rows.append({"wave": w, "of": rules.wave_counts(w), "got": dict.fromkeys(rules.TYPES, 0),
-                         "likely": dict.fromkeys(rules.TYPES, 0), "spawned": rules.spawn_time(w) <= clock,
+                         "likely": dict.fromkeys(rules.TYPES, 0),
+                         "missed": dict.fromkeys(rules.TYPES, 0), "spawned": rules.spawn_time(w) <= clock,
                          "settled": final or clock >= self.arrives(w + 1) + MISS_SURE})
         casters = {}
         for at, kind, _, gold in self.kills:
@@ -137,12 +142,20 @@ class Rep:
                 row["got"][kind] += 1
                 if kind == "caster":
                     casters.setdefault(row["wave"], []).append(at)
+        for at, kind in self.misses:
+            room = [r for r in rows if r["got"][kind] + r["missed"][kind] < r["of"][kind]]
+            here = [r for r in room if self.arrives(r["wave"]) + 3.5 <= at]
+            if here or room:
+                (here[-1] if here else room[0])["missed"][kind] += 1
+        by_xp = self.xp.working(clock)
         for r in rows:
             if r["settled"]:
                 continue
             # The API doesn't report deaths. These are minions that are almost surely
             # gone; if you catch one after all, it moves back by itself.
-            left = {k: r["of"][k] - r["got"][k] for k in rules.TYPES}
+            left = {k: r["of"][k] - r["got"][k] - r["missed"][k] for k in rules.TYPES}
+            if by_xp and self.arrives(r["wave"]) >= self.xp.since:
+                continue              # XP shows each miss as it happens, so don't guess
             age = clock - self.arrives(r["wave"])
             r["likely"] = {k: n if age >= MISS_LIKELY[k] else 0 for k, n in left.items()}
             # Melee fall first, so two casters down means the melee are gone.
@@ -150,13 +163,14 @@ class Rep:
             if len(shot) >= 2 and clock >= shot[1] + 4:
                 r["likely"]["melee"] = left["melee"]
         for r in rows:
-            gone = {k: r["of"][k] - r["got"][k] if r["settled"] else r["likely"][k] for k in rules.TYPES}
+            gone = {k: r["of"][k] - r["got"][k] if r["settled"] else r["missed"][k] + r["likely"][k]
+                    for k in rules.TYPES}
             r["gold_missed"] = {k: round(n * self.price(k, r["wave"]), 1) for k, n in gone.items()}
         return rows
 
     def totals(self, clock, final=False):
         rows = self.waves(clock, final)
-        of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] + r["likely"][k] for r in rows) for k in rules.TYPES}
+        of = {k: sum(r["of"][k] if r["settled"] else r["got"][k] + r["missed"][k] + r["likely"][k] for r in rows) for k in rules.TYPES}
         got = {k: self.count(k) for k in rules.TYPES}
         lost = {k: round(sum(r["gold_missed"][k] for r in rows), 1) for k in rules.TYPES}
         earned = {k: round(sum(x[2] for x in self.kills if x[1] == k), 1) for k in rules.TYPES}
@@ -304,13 +318,31 @@ class Tracker:
         if rep.low_rate and rep.full_price_at is None \
                 and snap.level >= dict(rules.LANE_PENALTIES)[rep.low_rate]:
             rep.full_price_at = clock
+            rep.xp.penalty_ended(rep.low_rate)
         if snap.level >= 2 and rep.two_at is None:
             rep.two_at = clock
         if snap.level >= 6 and rep.six_at is None:
             rep.six_at = clock
         if snap.cs > prev.cs and rep.cs_base_ok and rep.counting and snap.cs % 10 == 0:
             rep.checks.append((len(rep.kills), snap.cs))
+        if snap.xp is not None:
+            self._xp(rep, prev, snap, clock)
         self._end_if_over(rep, snap, clock)
+
+    def _xp(self, rep, prev, snap, clock):
+        """Look for XP that no last hit explains."""
+        dead = {k: 0 for k in rules.TYPES}
+        for w in rep.spawned(clock):
+            if rep.arrives(w) <= clock:
+                for k, n in rules.wave_counts(w).items():
+                    dead[k] += n
+        for k in rules.TYPES:
+            dead[k] = max(0, dead[k] - rep.count(k) - sum(1 for x in rep.misses if x[1] == k))
+        reduced = [rate for rate, ends in rules.LANE_PENALTIES if snap.level < ends]
+        rates = [rep.low_rate] if rep.low_rate in reduced else [1.0] + (reduced if not rep.kills else [])
+        kinds, _ = rep.xp.feed(clock, snap.level, snap.level != prev.level, snap.xp, dead, rates)
+        if clock <= rep.arrives(rep.last_wave + 1) + 1.5:
+            rep.misses += [(clock, k) for k in kinds]
 
     @staticmethod
     def _shopped(before, after):
@@ -357,10 +389,13 @@ class Tracker:
         if clock > rep.arrives(rep.last_wave + 1) + 1.5:
             rep.counting = rep.counting and not kills
             return
+        before = [rate for rate, ends in rules.LANE_PENALTIES if rate == rep.low_rate and prev.level < ends]
         for kind, paid, full in kills:
             rep.kills.append((clock, kind, paid, full))
             if paid < full:
                 rep.low_rate = rep.low_rate or round(paid / full, 2)
+                before = [rep.low_rate]
+            rep.xp.add_kill(kind, before[0] if before else 1.0)
 
     # --- finishing --------------------------------------------------------------
     def _end_if_over(self, rep, snap, clock):
@@ -409,7 +444,7 @@ class Tracker:
             "totals": rep.totals(clock, final=complete),
             "waves": rep.waves(clock, final=complete),
             "low_rate": rep.low_rate, "checks": len(rep.checks), "drift": drift, "other_gold": round(rep.other_gold, 1),
-            "notes": sorted(rep.notes), "patch": rules.PATCH,
+            "xp_misses": len(rep.misses), "notes": sorted(rep.notes), "patch": rules.PATCH,
         }
         self.on_rep(self.last_result, rep.samples)
 
@@ -431,7 +466,7 @@ class Tracker:
         return {
             "phase": "running", "champion": rep.champion, "clock": clock, "level": snap.level,
             "style": style, "style_sure": sure, "style_why": why,
-            "totals": rep.totals(clock), "waves": rep.waves(clock),
+            "by_xp": rep.xp.working(clock), "totals": rep.totals(clock), "waves": rep.waves(clock),
             "lane": rep.positions(clock),
             "next_wave": nxt and {"wave": nxt, "in": rules.spawn_time(nxt) - clock,
                                   "cannon": rules.is_cannon_wave(nxt)},

@@ -51,11 +51,23 @@ A perfect rep through wave 9 is 57 CS and 1,071 gold. Ending at level 6 makes it
 
 - **CS by type:** Riot's local API rounds CS down to tens, so Wave Nine reads your gold five times a second. Melee minions pay 20, casters 14, cannons 50 to 52, and passive gold comes in 1.02 steps.
 - **Off-role lanes:** League pays 25% less for minions until level 3 when you farm outside your assigned role's lane (33% less until level 5 for support). Wave Nine spots the lower prices and adds a note to the rep. XP is cut too, so level 6 comes later.
-- **Missed:** minions that spawned in your lane, minus the ones you caught. The API doesn't report minion deaths, so which wave a miss belongs to is an estimate. A minion turns to "probably missed" 25 to 30 seconds after its wave arrives, and moves back if you catch it after all.
+- **Missed:** minions that spawned in your lane, minus the ones you caught. The API doesn't report minion deaths, so which wave a miss belongs to is an estimate. A minion turns to "probably missed" 25 to 30 seconds after its wave arrives, and moves back if you catch it after all. On a Mac, the XP bar option below spots misses in about a second.
 - **Wave positions:** each wave has its own row. An upcoming wave fills a bar as it walks from the enemy base to the middle. The wave in the middle, and each finished one, shows the gold you've missed right under each missed minion, like -20g, with the wave's total on the same line. Prices are the reduced ones if you're off-role. Spawn times are fixed; arrival is about 22 seconds in mid. In side lanes it is about 31 for the first wave, then 26 to 28. The app works out your lane from when you reach level 2, or you can pick it at the top right. It assumes an even lane.
 - **Resets:** the API's clock may keep running after Reset Game. Wave Nine watches for your level, skill points, CS or gold going back to the start, then checks its clock against the first passive gold at 1:05.
 - **Autos or abilities:** no skill points spent means autos. A mana or energy drop means abilities. Champions without either are marked as a guess, and you can change any rep's style in the table.
 - **Self-check:** each time League's own CS passes a ten, the count is compared, and the rep gets a note if they disagree.
+
+## Spot misses from your XP bar (Mac)
+
+A minion that dies near you gives XP, and only a last hit gives gold. So XP without gold is a miss, and the amount says which type. League's API has no XP, so this option reads the purple arc around your portrait instead.
+
+1. Set "Spot misses" to "from my XP bar" at the top of the dashboard. The first time, it builds a small screen reader, which needs Apple's command line tools (`xcode-select --install`).
+2. When macOS asks, allow Screen Recording for the app you started Wave Nine from, usually Terminal. Then quit that app and start Wave Nine again.
+3. To check it, run `python3 -m wavenine xptest` during a game. It prints your XP and saves what it saw to `~/.wavenine/xp-view.png`.
+
+It looks only at the strip of the League window around your portrait, ten times a second, and nothing leaves your computer. It finds the arc at any resolution and HUD size. Minions that die more than 1,500 units away give no XP, so those still show up later by timing. It assumes you're alone in lane.
+
+It's off by default. It doesn't read game memory or touch the game, but it isn't Riot's official API either, and I found no Riot rule that clearly covers it. Use it at your own discretion.
 
 ## Things that can throw it off
 
@@ -72,7 +84,7 @@ The app comes with its own simple icons. To use other art, open "Use your own mi
 
 Reps are in `~/.wavenine/reps.db`. Raw logs of the last 60 are in `~/.wavenine/logs`. After an update that changes the counting, `python3 -m wavenine recount` fixes the saved reps that still have a log.
 
-The app only sends read requests to League's own local page. It doesn't read game memory, watch your keyboard or send input, and it only counts in the Practice Tool. If you plan to share it with other players, Riot asks you to register it first: https://developer.riotgames.com/docs/lol
+The app sends read requests to League's own local page and, only if you turn it on, looks at your XP bar on screen. It doesn't read game memory, watch your keyboard or send input, and it only counts in the Practice Tool. If you plan to share it with other players, Riot asks you to register it first: https://developer.riotgames.com/docs/lol
 
 Tests: `python3 -m unittest discover tests`
 

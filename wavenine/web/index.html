@@ -30,7 +30,7 @@ button:hover, select:hover { border-color: var(--mist); }
 
 .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end; }
 .status { font-size: 30px; line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
-.status + p { margin: 6px 0 0; max-width: 62ch; }
+.status ~ p { margin: 6px 0 0; max-width: 62ch; }
 .cs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 44px; white-space: nowrap; font-size: 54px; line-height: 1; font-weight: 700; }
 .cs span { font-size: 22px; font-weight: 500; color: var(--mist); }
 .cs b { font-weight: inherit; }
@@ -152,6 +152,12 @@ footer p { max-width: 80ch; }
         <option value="side">top or bot</option>
       </select>
     </label>
+    <label class="small quiet">Spot misses
+      <select id="xppick">
+        <option value="false">by timing</option>
+        <option value="true">from my XP bar</option>
+      </select>
+    </label>
     <label class="small quiet">End the rep
       <select id="ends">
         <option value="true">after wave 9, the level 6 wave</option>
@@ -161,7 +167,7 @@ footer p { max-width: 80ch; }
   </header>
 
   <div class="top">
-    <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p></div>
+    <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p><p class="quiet small" id="xpsay"></p></div>
     <div class="cs" id="cs"></div>
   </div>
   <div class="ends" id="ends9"><span>Wave</span><div class="types"><span>Melee</span><span>Caster</span><span>Cannon</span></div><span>Gold missed</span><span>Status</span></div>
@@ -197,7 +203,7 @@ footer p { max-width: 80ch; }
   </details>
 
   <footer class="small quiet">
-    <p>Where waves are, and which wave a miss came from, are estimates, because League doesn't report minion positions or deaths. The middle assumes an even lane, so a pushed wave will sit to one side of it. Totals by type come from your gold.</p>
+    <p>Where waves are, and which wave a miss came from, are estimates, because League doesn't report minion positions or deaths. Reading misses from your XP bar looks only at the part of the League window around your portrait, and nothing leaves this computer. The middle assumes an even lane, so a pushed wave will sit to one side of it. Totals by type come from your gold.</p>
     <p>Wave Nine isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.</p>
   </footer>
 </main>
@@ -241,7 +247,8 @@ const emptyWaves = () => Array.from({ length: 9 }, (_, i) => ({
 const gold = v => String(Math.round(v * 10) / 10);
 const loss = v => v ? `-${gold(v)}g` : '0g';
 const sum = o => o.melee + o.caster + o.cannon;
-const stateOf = (w, kind, n) => n < w.got[kind] ? 'got' : w.settled ? 'miss' : n < w.got[kind] + (w.likely || {})[kind] ? 'likely' : '';
+const stateOf = (w, kind, n) => n < w.got[kind] ? 'got' : w.settled || n < w.got[kind] + (w.missed || {})[kind] ? 'miss' : n < w.got[kind] + (w.missed || {})[kind] + (w.likely || {})[kind] ? 'likely' : '';
+const gone = (w, kind) => w.settled ? w.of[kind] - w.got[kind] : (w.missed || {})[kind] + (w.likely || {})[kind] || 0;
 const describe = w => `Wave ${w.wave}: ` + ['melee', 'caster', 'cannon'].filter(k => w.of[k]).map(k => `${w.got[k]} of ${w.of[k]} ${k}`).join(', ') + ' caught';
 const each = (w, kind, place) => Array.from({ length: w.of[kind] }, (_, n) => mark(kind, stateOf(w, kind, n), ...place(n))).join('');
 
@@ -252,7 +259,7 @@ const line = w => `<svg viewBox="0 0 278 32" preserveAspectRatio="xMinYMid meet"
 /* One loss under each missed icon, placed on the 278-wide drawing. */
 const START = { melee: 0, caster: 119, cannon: 238 };
 function losses(w, kind) {
-  const n = w.settled ? w.of[kind] - w.got[kind] : w.likely[kind], half = kind === 'cannon' && !art.cannon ? 20 : 16;
+  const n = gone(w, kind), half = kind === 'cannon' && !art.cannon ? 20 : 16;
   return Array.from({ length: n }, (_, i) => {
     const at = ((START[kind] + 35 * (w.got[kind] + i) + half) / 2.78).toFixed(2);
     const each = gold(w.gold_missed[kind] / n);
@@ -276,7 +283,7 @@ function drawLane(waves, p, clockNow) {
   waves.forEach((w, i) => {
     const row = rows[i], walk = p && p.walking.find(x => x.wave === w.wave), here = p && w.wave === p.middle;
     const spawnsIn = 30 * w.wave - clockNow, waiting = p && !walk && spawnsIn > 0;
-    const lost = w.settled ? sum(w.of) - sum(w.got) : w.likely ? sum(w.likely) : 0;
+    const lost = gone(w, 'melee') + gone(w, 'caster') + gone(w, 'cannon');
     row.li.className = 'wave ' + (here ? 'here' : walk ? 'walk' : waiting ? 'wait' : 'over');
     put(row.num, String(w.wave));
     put(row.art, line(w));
@@ -287,7 +294,7 @@ function drawLane(waves, p, clockNow) {
     const by = (here || row.li.classList.contains('over')) && w.gold_missed, all = by ? sum(by) : 0;
     put(row.sums, all ? '&nbsp;' + ['melee', 'caster', 'cannon'].map(k => losses(w, k)).join('') : '');
     put(row.total, all ? `<i>=</i>${loss(all)}` : '');
-    put(row.say, here ? 'In the middle' : walk ? both(`Reaches the middle in about ${Math.ceil(walk.arrives_in)}s`, `Arrives in ${Math.ceil(walk.arrives_in)}s`)
+    put(row.say, here ? 'In the middle' : walk ? both(`Arrives in about ${Math.ceil(walk.arrives_in)}s`, `Arrives in ${Math.ceil(walk.arrives_in)}s`)
       : waiting ? `Spawns in ${clock(Math.ceil(spawnsIn))}` : lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : '');
   });
 }
@@ -301,7 +308,7 @@ function drawTotals(t) {
   const [, got, off, total, where] = $('all').children, kinds = ['melee', 'caster', 'cannon'];
   put(got, kinds.map(k => `<div>${t.got[k]}<span> / ${t.got[k] + t.missed[k]}</span></div>`).join('') + '&nbsp;');
   put(off, kinds.map(k => `<div>${t.gold_missed_by[k] ? loss(t.gold_missed_by[k]) : ''}</div>`).join('') + '&nbsp;');
-  put(total, t.gold_missed ? `<i>=</i>${loss(t.gold_missed)}` : '0g');
+  put(total, t.gold_missed ? `<i>=</i>${loss(t.gold_missed)}` : '');
   put(where, sum(t.missed) ? `${sum(t.missed)} missed` : 'Nothing missed');
 }
 
@@ -335,6 +342,8 @@ function render(s) {
     + score(Math.round(totals.gold), Math.round(totals.gold + totals.gold_missed), 'gold', 'earned', totals.gold_missed ? `${loss(Math.round(totals.gold_missed))} missed` : '') : '');
   $('notes').textContent = notes.join('. ');
   if (document.activeElement !== $('ends')) $('ends').value = String(s.include_six_wave);
+  if (document.activeElement !== $('xppick')) $('xppick').value = String(s.read_xp);
+  $('xpsay').textContent = s.xp_message;
   if (document.activeElement !== $('lanepick')) $('lanepick').value = s.lane_choice;
   if (saved !== s.saved) { saved = s.saved; loadReps(); }
 }
@@ -435,6 +444,7 @@ $('artlist').addEventListener('change', async e => {
 $('artlist').addEventListener('click', e => { if (e.target.dataset.clear) post(`/api/art/${e.target.dataset.clear}/delete`); });
 drawKey(); drawArt();
 $('lanepick').onchange = async e => { const pick = e.target; await post('/api/settings', { lane: pick.value }); pick.blur(); };
+$('xppick').onchange = async e => { const pick = e.target; await post('/api/settings', { read_xp: pick.value === 'true' }); pick.blur(); };
 $('metric').onchange = $('champ').onchange = drawProgress;
 $('more').onclick = () => { showAll = !showAll; drawReps(); };
 $('csv').onclick = () => { location.href = '/api/export.csv'; };
