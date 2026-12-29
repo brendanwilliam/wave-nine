@@ -54,8 +54,9 @@ button:hover, select:hover { border-color: var(--mist); }
 .wave b, .wave .say, .wave .bar9 { grid-row: 1 / 3; }
 .wave b { grid-column: 1; } .wave .art { grid-column: 2; grid-row: 1; } .wave .bar9 { grid-column: 3; } .wave .say { grid-column: 4; }
 /* The loss under each minion type, and their sum on the same line. */
-.sums { grid-column: 2; grid-row: 2; align-self: baseline; display: grid; grid-template-columns: 42.8% 42.8% auto; align-items: baseline;
+.sums { grid-column: 2; grid-row: 2; align-self: baseline; position: relative;
   height: 20px; line-height: 20px; font-size: 15px; font-weight: 600; color: var(--lost); white-space: nowrap; }
+.sums span { position: absolute; top: 0; transform: translateX(-50%); }
 .total { grid-column: 3; grid-row: 2; align-self: baseline; height: 20px; line-height: 20px; font-size: 20px; font-weight: 700; color: var(--lost); white-space: nowrap; }
 .total i { font-style: normal; font-weight: 500; color: var(--mist); margin-right: 10px; }
 .m { --c: #6d859c; --cut: var(--bank); color: var(--c); }
@@ -118,7 +119,7 @@ footer p { max-width: 80ch; }
   .ends { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; margin-top: 20px; font-size: 13px; } .ends .far { display: none; }
   .wave, .lane.pics .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; height: 58px; }
   .wave svg, .lane.pics .wave svg { height: 28px; } .wave .say { grid-column: 3; grid-row: 1; font-size: 14px; } .wave b { grid-row: 1; }
-  .wave .bar9 { grid-column: 1 / -1; grid-row: 2; height: 6px; } .sums { font-size: 14px; } .total { font-size: 17px; text-align: right; } .total i { margin-right: 5px; }
+  .wave .bar9 { grid-column: 1 / -1; grid-row: 2; height: 6px; } .sums { font-size: 12.5px; } .sums .cannon { left: 85.6% !important; transform: none; } .total { font-size: 17px; text-align: right; } .total i { margin-right: 5px; }
   .tally td { font-size: 16px; } .tally td, .tally th { padding-left: 4px; padding-right: 4px; }
 }
 </style>
@@ -229,6 +230,14 @@ const each = (w, kind, place) => Array.from({ length: w.of[kind] }, (_, n) => ma
 const line = w => `<svg viewBox="0 0 278 32" preserveAspectRatio="xMinYMid meet" role="img" aria-label="${describe(w)}">`
   + each(w, 'melee', n => [n * 35, 0]) + each(w, 'caster', n => [119 + n * 35, 0]) + each(w, 'cannon', () => [238, 0]) + '</svg>';
 
+/* Where the missed icons of a type are centered, as a share of the 278-wide drawing. */
+const START = { melee: 0, caster: 119, cannon: 238 };
+function under(w, kind) {
+  const n = w.settled ? w.of[kind] - w.got[kind] : w.likely[kind], first = w.got[kind];
+  const half = kind === 'cannon' && !art.cannon ? 20 : 16;
+  return ((START[kind] + 35 * (first + (n - 1) / 2) + half) / 2.78).toFixed(2);
+}
+
 const rows = Array.from({ length: 9 }, () => {
   const li = document.createElement('li');
   li.innerHTML = '<b></b><div class="art"></div><div class="bar9" role="progressbar" aria-valuemin="0" aria-valuemax="100"><i></i></div><div class="sums"></div><div class="total"></div><span class="say"></span>';
@@ -254,7 +263,7 @@ function drawLane(waves, p, clockNow) {
     row.bar.setAttribute('aria-valuenow', Math.round(far * 100));
     row.bar.setAttribute('aria-label', `Wave ${w.wave}, distance walked to the middle`);
     const by = (here || row.li.classList.contains('over')) && w.gold_missed, all = by ? sum(by) : 0;
-    put(row.sums, all ? ['melee', 'caster', 'cannon'].map(k => `<span>${by[k] ? loss(by[k]) : '&nbsp;'}</span>`).join('') : '');
+    put(row.sums, all ? '&nbsp;' + ['melee', 'caster', 'cannon'].filter(k => by[k]).map(k => `<span class="${k}" style="left:${under(w, k)}%">${loss(by[k])}</span>`).join('') : '');
     put(row.total, all ? `<i>=</i>${loss(all)}` : '');
     put(row.say, here ? 'In the middle' : walk ? `Arrives in ${Math.ceil(walk.arrives_in)}s` : waiting ? `Spawns in ${clock(Math.ceil(spawnsIn))}`
       : lost ? `${lost} missed` : sum(w.got) === sum(w.of) ? 'All caught' : '');
