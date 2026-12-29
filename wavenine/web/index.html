@@ -249,7 +249,7 @@ function drawLane(waves, p, clockNow) {
     row.bar.firstChild.style.transform = `scaleX(${far})`;
     row.bar.setAttribute('aria-valuenow', Math.round(far * 100));
     row.bar.setAttribute('aria-label', `Wave ${w.wave}, distance walked to the middle`);
-    const part = (x, y, what) => `<span><strong>${Math.round(x)}/${Math.round(y)}</strong> ${what}</span>`;
+    const part = (x, y, what) => `<span><strong>${Math.round(x)}</strong> / ${Math.round(y)} ${what}</span>`;
     put(row.count, w.worth && (here || row.li.classList.contains('over'))
       ? part(sum(w.got), sum(w.of), 'minions') + part(w.earned, w.worth.gold, 'gold') + (here ? `<span><strong>${w.worth.xp}</strong> XP</span>` : '') : '');
     put(row.say, here ? 'In the middle' : walk ? `Arrives in ${Math.ceil(walk.arrives_in)}s` : waiting ? `Spawns in ${clock(Math.ceil(spawnsIn))}`
