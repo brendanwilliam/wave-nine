@@ -144,6 +144,15 @@ class Lane(unittest.TestCase):
         self.assertTrue(all(0 <= w["progress"] < 1 for p in seen.values() for w in p["walking"]))
 
 
+    def test_wave_worth(self):
+        for rate, first in ((1.0, {"gold": 102, "xp": 279}), (0.75, {"gold": 76.5, "xp": 209})):
+            tracker = Tracker()
+            for s in FakeGame(seed=1, skill=1, rate=rate).play(end=160):
+                tracker.feed(s)
+            waves = tracker.state()["waves"]
+            self.assertEqual(waves[0]["worth"], first)
+            self.assertEqual(waves[5]["worth"], {"gold": 153, "xp": 354})
+
     def test_lane_is_detected(self):
         for lane in ("mid", "side"):
             for rate in (1.0, 0.75):

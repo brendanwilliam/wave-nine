@@ -137,6 +137,10 @@ class Rep:
                 row["got"][kind] += 1
                 if kind == "caster":
                     casters.setdefault(row["wave"], []).append(at)
+        for r in rows:                # what the whole wave pays at your current prices
+            share = self.share(r["wave"])
+            r["worth"] = {"gold": round(rules.wave_gold(r["wave"]) * share, 1),
+                          "xp": round(sum(rules.XP[k] * n for k, n in r["of"].items()) * share)}
         for r in rows:
             if r["settled"]:
                 continue
@@ -164,11 +168,14 @@ class Rep:
     def price(self, kind, wave):
         """What a missed minion would have paid you."""
         full = {"melee": rules.MELEE_GOLD, "caster": rules.CASTER_GOLD, "cannon": rules.cannon_gold(wave)}[kind]
+        return full * self.share(wave)
+
+    def share(self, wave):
+        """1, or less while the off-role penalty lasts. It cuts gold and XP alike."""
         if self.low_rate is None:
-            return full
+            return 1.0
         about = self.arrives(wave) + 16
-        reduced = self.full_price_at is None or about < self.full_price_at
-        return full * self.low_rate if reduced else full
+        return self.low_rate if self.full_price_at is None or about < self.full_price_at else 1.0
 
     # --- autos or abilities ----------------------------------------------
     def style(self):

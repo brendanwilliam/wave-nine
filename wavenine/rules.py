@@ -18,6 +18,7 @@ CANNON_EVERY = 3             # waves 3, 6, 9 ...
 
 MELEE_GOLD = 20
 CASTER_GOLD = 14
+XP = {"melee": 62, "caster": 31, "cannon": 75}
 CANNON_BASE_GOLD = 50        # +1 for each upgrade
 UPGRADE_INTERVAL = 90.0
 

@@ -5,7 +5,7 @@ import random
 from . import rules
 from .tracker import Snapshot
 
-XP = {"melee": 62, "caster": 31, "cannon": 75}
+XP = rules.XP
 LEVELS = [0, 280, 660, 1140, 1720, 2400, 3180]
 
 
