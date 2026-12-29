@@ -118,6 +118,36 @@ class XpMisses(unittest.TestCase):
         self.assertFalse(tracker.state()["by_xp"])
         self.assertEqual(sum(tracker.state()["totals"]["missed"].values()), 12)
 
+    def test_a_real_rep(self):
+        """Arc readings and last hits from a real Practice Tool game, minions hit and missed."""
+        moments = [(60.6, .2465, "melee"), (62.2, .425, None), (64.0, .5941, "melee"), (72.8, .6941, "caster"),
+                   (76.8, .8243, "caster"), (77.9, 1.0, None), (85.0, .1871, "melee"), (90.3, .3313, "melee"),
+                   (91.7, .4561, None), (96.8, .5188, None), (100.1, .5843, None), (101.7, .6502, None)]
+        ledger, found, clock, reading, level = XpLedger(), [], 40.0, -1.0, 1
+        while clock < 105:
+            changed = False
+            if moments and clock >= moments[0][0]:
+                _, now, hit = moments.pop(0)
+                changed, level = now < reading, level + (now < reading)
+                reading = now
+                if hit:
+                    ledger.add_kill(hit, 1.0)
+            kinds, _ = ledger.feed(clock, level, changed, reading, {"melee": 6, "caster": 6, "cannon": 0}, [1.0])
+            found += [(k, clock) for k in kinds]
+            clock += 0.2
+        self.assertEqual([k for k, _ in found], ["melee", "caster", "melee", "caster", "caster", "caster"])
+        for (_, at), died in zip(found, (62.2, 77.9, 91.7, 96.8, 100.1, 101.7)):
+            self.assertLess(at - died, 1.2)
+
+    def test_a_blind_spell_adds_no_misses(self):
+        g = FakeGame(seed=2, skill=0, see_xp=True)
+        tracker = Tracker()
+        for s in g.play(end=170):
+            tracker.feed(dataclasses.replace(s, xp=None) if 100 < s.t < 150 else s)
+        during = [m for m in tracker.rep.misses if 100 < m[0] < 152]
+        self.assertEqual(during, [])
+        self.assertTrue(tracker.rep.misses[-1][0] > 152)
+
     def test_xp_from_elsewhere_is_not_a_miss(self):
         self.assertIsNone(XpLedger.explain(200, {"melee": 2, "caster": 0, "cannon": 0}, [1.0]))
 

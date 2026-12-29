@@ -20,6 +20,29 @@ SEEN_FROM = 38.0
 TOO_LOW = -1.0               # the fill is still hidden behind the level badge
 GOOD_MATCH = 0.72
 
+# The arc doesn't fill evenly: (how far around it reads, share of the level's XP).
+# Measured in a real game from minion deaths with known XP.
+CURVE = ((0.03, 0.0), (0.1871, 0.1605), (0.2465, 0.2214), (0.3312, 0.3275), (0.425, 0.4429), (0.4561, 0.4868),
+         (0.5188, 0.5684), (0.5843, 0.6500), (0.5941, 0.6643), (0.6502, 0.7316), (0.6941, 0.7750),
+         (0.8243, 0.8857), (1.0, 1.0))
+
+
+def _follow(points, value):
+    for (x0, y0), (x1, y1) in zip(points, points[1:]):
+        if value <= x1:
+            return max(0.0, y0 + (value - x0) * (y1 - y0) / (x1 - x0))
+    return points[-1][1]
+
+
+def xp_share(reading):
+    """Share of the level's XP for a reading of the arc."""
+    return _follow(CURVE, reading)
+
+
+def reading_for(share):
+    """The other way round, for the demo and the tests."""
+    return _follow([(y, x) for x, y in CURVE], share)
+
 
 class Frame:
     """A BGRA picture of part of the game window. `left` and `top` say which part."""
@@ -139,7 +162,7 @@ class XpBar:
         return self.place is not None
 
     def read(self, frame):
-        """Fill from 0 to 1, TOO_LOW if it's hidden, or None if the arc isn't there."""
+        """How far around the arc the fill reaches, 0 to 1 (see xp_share), TOO_LOW if it's hidden, or None if the arc isn't there."""
         if self.place is None and not self.locate(frame):
             return None
         if self._score(frame, self.place) < GOOD_MATCH:      # covered, moved, or a different screen

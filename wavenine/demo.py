@@ -4,6 +4,7 @@ import random
 
 from . import rules
 from .tracker import Snapshot
+from .xpbar import TOO_LOW, reading_for
 
 XP = rules.XP
 LEVELS = rules.LEVEL_XP[:7]
@@ -82,7 +83,9 @@ class FakeGame:
             return None
         low, high = rules.LEVEL_XP[level - 1:level + 1]
         fill = (xp - low) / (high - low)
-        return -1.0 if fill < 0.06 else min(1.0, fill + 0.003 * (hash(round(clock, 1)) % 3 - 1))
+        if fill < 0.06:
+            return TOO_LOW
+        return min(1.0, reading_for(fill) + 0.003 * (hash(round(clock, 1)) % 3 - 1))
 
     def play(self, start=0.0, end=350.0, step=0.2):
         clock = start

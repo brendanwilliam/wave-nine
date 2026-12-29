@@ -113,7 +113,7 @@ func run() async {
             try await stream.startCapture()
             send("STATUS capturing")
             while !grabber.stopped {
-                await pause(5)
+                await pause(2)
                 guard let now = try? await findContent(), let same = gameWindow(now), same.windowID == window.windowID, same.frame == frame else { break }
             }
             try? await stream.stopCapture()

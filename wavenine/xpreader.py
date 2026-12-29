@@ -39,6 +39,7 @@ class XpReader:
         self.playing = True          # False while no game is running, so nothing is looked for
         self.lock = threading.Lock()
         self.bar = XpBar()
+        self.history = []            # when the reader gained or lost sight of the bar
 
     # --- on and off -----------------------------------------------------------
     def turn(self, on):
@@ -55,13 +56,17 @@ class XpReader:
                     self.process.terminate()
 
     def message(self):
+        if self.state == "no_window" and self.playing:
+            return "XP bar: can't see the League window right now, so misses are estimated by time"
         if self.state == "error":
             return f"XP bar: {self.detail}"
         return MESSAGES[self.state]
 
     def _set(self, state, detail=""):
-        if self.wanted:
+        if self.wanted and (state, detail) != (self.state, self.detail):
             self.state, self.detail = state, detail
+            self.history = self.history[-199:] + [f"{time.strftime('%H:%M:%S')} {state} {detail}".rstrip()]
+            (self.folder / "xp-status.log").write_text("\n".join(self.history) + "\n")
 
     # --- the grabber -------------------------------------------------------------
     def build(self):
