@@ -56,10 +56,12 @@ button:hover, select:hover { border-color: var(--mist); }
 .m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
 .m .kl { fill: none; stroke: var(--cut); }
 .m.got { --c: var(--gold); }
-.m image { filter: grayscale(1) brightness(.95) opacity(.7); }
+.m image { clip-path: inset(0 round 4px); filter: grayscale(1) brightness(.95) opacity(.7); }
 .m.got image { filter: none; }
 .lane.pics .wave:not(.here) { height: 58px; }
 .lane.pics .wave:not(.here) svg { height: 46px; }
+.lane.pics .wave.here { height: 212px; }
+.lane.pics .wave.here svg { height: 188px; }
 @media (min-width: 641px) { .lane.pics .wave, .ends.pics { grid-template-columns: 22px 360px minmax(0, 1fr) 150px; } }
 .artbox { margin-top: 20px; }
 .artbox summary { cursor: pointer; width: fit-content; }
@@ -109,6 +111,7 @@ footer p { max-width: 80ch; }
 @media (max-width: 640px) {
   main { padding: 16px 16px 40px; }
   .status { font-size: 23px; } .cs { font-size: 44px; } .cs span { font-size: 18px; }
+  .lane.pics .wave.here { height: 186px; } .lane.pics .wave.here svg { height: 136px; }
   .ends { display: none; } .ends + .lane { margin-top: 24px; }
   .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; gap: 0 8px; padding: 0 10px; height: 50px; align-content: center; }
   .wave .way { grid-column: 1 / -1; grid-row: 2; } .bar9 { height: 6px; margin-top: 4px; } .wave .say { font-size: 14px; }
@@ -204,10 +207,11 @@ const ICON = {
 };
 let art = {};
 function mark(kind, state, x, y, scale = 1) {
-  const w = kind === 'cannon' ? 40 : 32, m = w / 2;
+  const pic = art[kind], w = kind === 'cannon' && !pic ? 40 : 32, m = w / 2;
+  if (pic && kind === 'cannon') x += 4;      // pictures are square, the drawn cannon is wider
   const over = state === 'miss' ? `<path class="x" d="M${m - 12} 28L${m + 12} 4"/>`
     : state === 'likely' ? `<rect class="q" x="1" y="1" width="${w - 2}" height="30" rx="5"/>` : '';
-  return `<g class="m ${state}" transform="translate(${x} ${y}) scale(${scale})">${art[kind] ? `<image href="/art/${kind}?v=${art[kind]}" width="${w}" height="32"/>` : ICON[kind]}${over}</g>`;
+  return `<g class="m ${state}" transform="translate(${x} ${y}) scale(${scale})">${pic ? `<image href="/art/${kind}?v=${pic}" width="${w}" height="32"/>` : ICON[kind]}${over}</g>`;
 }
 const emptyWaves = () => Array.from({ length: 9 }, (_, i) => ({
   wave: i + 1, got: { melee: 0, caster: 0, cannon: 0 }, of: { melee: 3, caster: 3, cannon: i % 3 === 2 ? 1 : 0 } }));
@@ -254,7 +258,7 @@ function drawLane(waves, p, clockNow) {
   });
 }
 const drawKey = () => $('key').innerHTML = [['caster', '', 'Caster'], ['cannon', '', 'Cannon'], ['melee', '', 'Melee'], ['caster', 'got', 'Caught'], ['caster', 'likely', 'Probably missed'], ['caster', 'miss', 'Missed']]
-  .map(([k, s, name]) => `<span><svg viewBox="0 0 ${k === 'cannon' ? 40 : 32} 32">${mark(k, s, 0, 0)}</svg>${name}</span>`).join('');
+  .map(([k, s, name]) => `<span><svg viewBox="${k === 'cannon' ? (art[k] ? '4 0 32 32' : '0 0 40 32') : '0 0 32 32'}">${mark(k, s, 0, 0)}</svg>${name}</span>`).join('');
 
 function drawTally(t, live) {
   if (!t) { $('tally').innerHTML = ''; return; }
