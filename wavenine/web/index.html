@@ -44,27 +44,30 @@ button:hover, select:hover { border-color: var(--mist); }
 .types span, .tot div { position: absolute; left: 0; }
 .types span:nth-child(2), .tot div:nth-child(2) { left: 42.8%; } .types span:nth-child(3), .tot div:nth-child(3) { left: 85.6%; }
 .lane { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
-.wave, .all { grid-template-rows: auto 20px; align-content: center; align-items: center; height: 64px; }
+.wave, .all { align-content: center; align-items: center; height: 52px; }
+.all { grid-template-rows: auto 20px; height: 64px; }
 .wave { background: var(--bank); border-radius: 4px; }
 .wave[hidden], .all[hidden] { display: none; }
 .wave svg { display: block; width: 100%; height: 39px; }
-.wave b { grid-column: 1; grid-row: 1 / 3; font-weight: 600; }
+.wave b { grid-column: 1; font-weight: 600; }
 .wave .art { grid-column: 2; grid-row: 1; }
 .wave.wait b, .wave.over b { color: var(--mist); }
 .wave.here { box-shadow: inset 0 0 0 2px var(--ink); }
-.where { grid-column: 4; grid-row: 1 / 3; font-size: 15px; color: var(--mist); }
+.all .where { grid-row: 1 / 3; }
+.where { grid-column: 4; font-size: 15px; color: var(--mist); }
 .wave.walk .where, .wave.here .where { color: var(--ink); font-weight: 600; }
 .short { display: none; }
 .bar9 { height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; margin-top: 6px; }
-.bar9 i { display: block; height: 100%; width: 100%; background: var(--ink); transform-origin: left; transition: transform .35s linear; }
+.bar9 i { display: block; height: 100%; width: 100%; background: var(--ink); transform: scaleX(0); transform-origin: left; transition: transform .35s linear; }
 .wave.here .bar9, .wave.over .bar9 { display: none; }
-/* The loss under each missed minion, and their sum on the same line. */
-.sums { grid-column: 2; grid-row: 2; align-self: baseline; position: relative;
-  height: 20px; line-height: 20px; font-size: 13px; font-weight: 600; color: var(--lost); white-space: nowrap; }
+/* The loss sits on each missed minion, and the wave's total lines up with them. */
+.sums { grid-column: 2; grid-row: 1; align-self: stretch; position: relative; font-size: 14px; font-weight: 700; color: #ffd5cf; white-space: nowrap;
+  text-shadow: 0 0 2px #0c131a, 0 0 2px #0c131a, 0 0 3px #0c131a, 0 0 5px #0c131a, 0 0 5px #0c131a; }
 .sums u { text-decoration: none; } .sums em { font-style: normal; }
-.sums .half { font-size: 11px; }          /* off-role prices like -10.5g are wider */
-.sums span { position: absolute; top: 0; transform: translateX(-50%); }
-.total { grid-column: 3; grid-row: 2; align-self: baseline; height: 20px; line-height: 20px; font-size: 20px; font-weight: 700; color: var(--lost); white-space: nowrap; }
+.sums .half { font-size: 12px; }          /* off-role prices like -10.5g are wider */
+.sums span { position: absolute; top: 50%; transform: translate(-50%, -50%); }
+.all .total { grid-row: 2; align-self: baseline; height: 20px; line-height: 20px; }
+.total { grid-column: 3; grid-row: 1; font-size: 20px; font-weight: 700; color: var(--lost); white-space: nowrap; }
 .total i { font-style: normal; font-weight: 500; color: var(--mist); margin-right: 8px; }
 /* The whole rep, added up under the same columns. */
 .all { margin-top: 6px; }
@@ -77,9 +80,11 @@ button:hover, select:hover { border-color: var(--mist); }
 .m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
 .m .kl { fill: none; stroke: var(--cut); }
 .m.got { --c: var(--gold); }
+.m.miss, .m.likely { --c: #415468; }
 .m image { clip-path: inset(0 round 4px); filter: grayscale(1) brightness(.95) opacity(.7); }
 .m.got image { filter: none; }
-.lane.pics .wave { height: 66px; }
+.m.miss image, .m.likely image { opacity: .55; }
+.lane.pics .wave { height: 54px; }
 .lane.pics .wave svg { height: 43px; }
 @media (min-width: 641px) { .lane.pics .wave, .ends.pics, .all.pics { grid-template-columns: 44px 372px 112px minmax(0, 1fr); } }
 .artbox { margin-top: 56px; }
@@ -132,7 +137,8 @@ footer p { max-width: 80ch; }
   .status { font-size: 23px; } .cs { font-size: 38px; } .cs span { font-size: 17px; } .cs small { font-size: 14px; }
   .ends, .wave, .all, .lane.pics .wave { grid-template-columns: 14px minmax(0, 1fr) 104px; column-gap: 8px; padding: 0 10px; }
   .ends { font-size: 13px; margin-top: 18px; } .ends > :first-child, .ends > :last-child, .all > b { visibility: hidden; } .ends > :last-child { display: none; } .ends > :nth-child(3) { text-align: right; }
-  .wave, .all, .lane.pics .wave { height: 58px; } .wave svg, .lane.pics .wave svg { height: 28px; } .wave b { grid-row: 1; }
+  .wave, .all, .lane.pics .wave { height: 58px; grid-template-rows: auto 20px; } .wave svg, .lane.pics .wave svg { height: 28px; } .wave b { grid-row: 1; }
+  .wave.over .where, .wave.here .where { grid-row: 2; }
   .where { grid-column: 3; grid-row: 1; font-size: 14px; text-align: right; white-space: nowrap; } .long { display: none; } .short { display: inline; }
   .wave.walk .where, .wave.wait .where { display: contents; } .wave.walk .now, .wave.wait .now { grid-column: 3; grid-row: 1; }
   .wave .bar9 { grid-column: 1 / -1; grid-row: 2; margin: 0; } .all .where { grid-row: 1; }
