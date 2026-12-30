@@ -1,13 +1,12 @@
 """Runs the screen grabber and keeps the latest XP reading. Mac only for now."""
 
-import hashlib
-import shutil
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
+from . import mactool
 from .xpbar import Frame, XpBar
 
 SOURCE = Path(__file__).parent / "mac" / "xpgrab.swift"
@@ -78,27 +77,14 @@ class XpReader:
         if sys.platform != "darwin":
             self._set("not_mac")
             return None
-        name = "xpgrab-" + hashlib.sha256(SOURCE.read_bytes()).hexdigest()[:12]
-        target = self.folder / "bin" / name
-        if target.exists():
-            return target
-        # The swiftc stub exists even without the tools, so ask xcrun for the real one.
-        if not shutil.which("xcrun") or subprocess.run(["xcrun", "--find", "swiftc"], capture_output=True).returncode:
-            self._set("no_swift")
+        try:
+            return mactool.build(SOURCE, self.folder, self.folder / "xp-build.log", lambda: self._set("building"))
+        except mactool.CantBuild as err:
+            if err.reason == "no_swift":
+                self._set("no_swift")
+            else:
+                self._set("error", f"the screen reader didn't build. Details are in {self.folder / 'xp-build.log'}")
             return None
-        self._set("building")
-        target.parent.mkdir(parents=True, exist_ok=True)
-        made = subprocess.run(["xcrun", "swiftc", "-O", "-swift-version", "5", str(SOURCE), "-o", str(target) + ".new"],
-                              capture_output=True, text=True)
-        (self.folder / "xp-build.log").write_text(made.stderr)
-        if made.returncode:
-            self._set("error", f"the screen reader didn't build. Details are in {self.folder / 'xp-build.log'}")
-            return None
-        for old in target.parent.glob("xpgrab-*"):
-            if not old.name.endswith(".new"):
-                old.unlink()
-        Path(str(target) + ".new").rename(target)
-        return target
 
     def _run(self):
         try:

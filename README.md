@@ -88,6 +88,17 @@ If your computer asks whether Python may accept incoming connections, allow it. 
 
 The phone can only look. Anyone on your Wi-Fi who has the link can see your reps, and the connection isn't encrypted, so use it at home and not on public Wi-Fi.
 
+## Show it over the game (Mac)
+
+Set **Overlay** at the top of the dashboard to "score", or to "score and waves" to add the wave you're on and how far away the next one is. It sits in a corner of the League window, follows it between screens, and lights up red for two seconds when you miss a minion.
+
+- **Use Borderless or Windowed** in League's video settings. macOS may not draw anything over Full Screen.
+- **It never gets in the way of the mouse.** Clicks go straight through to the game.
+- **To try it without a game,** run `python3 -m wavenine --demo` and turn it on. It shows up on your main screen.
+- The first time, it takes up to a minute to build, and needs Apple's command line tools.
+
+The overlay is new and hasn't been tried on many Macs yet. It's a separate window that never touches League, and it's blank outside the Practice Tool. Riot doesn't approve or list safe apps, so using any overlay is your call.
+
 ## Spot misses from your XP bar (Mac)
 
 A minion that dies near you gives XP, but only a last hit gives gold. So XP without gold is a miss, and the amount says which type. League's API doesn't share XP, so this option reads the purple arc around your portrait.
@@ -137,6 +148,7 @@ When you miss a minion, its type and gold are counted, but which *wave* it came 
 | "Port 5190 is busy" | It may already be running. Otherwise add `--port 5191`. |
 | The count doesn't match the in-game CS | Finish or reset the rep, then keep its log from `~/.wavenine/logs` and [open an issue](https://github.com/brendanwilliam/wave-nine/issues). |
 | The XP bar isn't being read | Run `python3 -m wavenine xptest` during a game. It prints what it reads and saves what it saw to `~/.wavenine/xp-view.png`. `xp-status.log` beside it lists the window and display it found. |
+| The overlay doesn't show | Look for a message under the clock on the dashboard, and switch League to Borderless. `~/.wavenine/overlay-status.log` says which window it found. |
 | Your phone can't open the link | Check that both are on the same Wi-Fi, not a guest network, and that a VPN isn't on. On a Mac, look for Python under System Settings, Network, Firewall. |
 | Old reps look wrong after an update | Run `python3 -m wavenine recount`. It recounts every rep that still has a log. |
 

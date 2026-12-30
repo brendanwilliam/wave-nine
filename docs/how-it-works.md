@@ -30,7 +30,9 @@ It's plain Python with no packages, plus one Swift file for the Mac screen reade
 | `wavenine/mac/xpgrab.swift` | Captures the strip of the League window with your portrait |
 | `wavenine/rules.py` | Every gold, XP and timing value |
 | `wavenine/store.py` | Saved reps, logs and settings |
-| `wavenine/server.py`, `web/index.html` | The dashboard |
+| `wavenine/server.py`, `web/index.html`, `web/minions.js` | The dashboard, and the minion drawings it shares with the overlay |
+| `wavenine/overlay.py`, `mac/waveoverlay.swift`, `web/overlay.html` | The in-game overlay: its settings, its window and what it draws |
+| `wavenine/mactool.py` | Compiles the Swift helpers |
 | `wavenine/phone.py`, `qr.py` | The phone view and the code you scan |
 | `wavenine/art.py` | Your own minion pictures |
 | `wavenine/demo.py` | The pretend game behind `--demo` and most tests |
@@ -120,6 +122,16 @@ A caster moves the arc by about 11% at level 1 and under 5% at level 5, so the l
 
 A style you set by hand is never overwritten.
 
+## The overlay
+
+`waveoverlay.swift` opens a borderless, see-through window above other windows, and shows `/overlay` from the dashboard's server in it. It ignores the mouse and never takes focus. Nothing is added to the game.
+
+- Four times a second it asks macOS for the League window's position, which needs no permission. It moves with the window and scales with its height.
+- It hides when League isn't on screen, or when another app covers that part of the game.
+- The page draws nothing unless a Practice Tool rep is running, waiting to start or just saved.
+- It isn't in the XP reader's picture, because that captures only League's own window.
+- It closes when Wave Nine does.
+
 ## The phone view
 
 Off by default. Turning it on starts a second server on the dashboard's port plus 10 (5200), so the full dashboard never leaves `127.0.0.1`.
@@ -141,7 +153,8 @@ Everything is in `~/.wavenine`:
 | `bin/` | The compiled screen reader |
 | `xp-status.log` | Which window and display the reader found, and when it gained or lost sight of the bar |
 | `xp-view.png` | What it saw the last time it couldn't find the bar, or in `xptest` |
-| `xp-build.log` | Compiler messages |
+| `xp-build.log`, `overlay-build.log` | Compiler messages |
+| `overlay-status.log` | Where the overlay showed, and when it hid |
 
 Each log line is a `Snapshot` as a list, in the order of the fields in `tracker.py`. New fields go at the end with a default, so old logs still load.
 
@@ -165,4 +178,4 @@ Each log line is a `Snapshot` as a list, in the order of the fields in `tracker.
 | `python3 -m wavenine xptest` | Check the XP reader during a game |
 | `python3 -m unittest discover tests` | Run the tests, about a minute |
 
-The tests play hundreds of simulated games: both styles, both lanes, reduced prices, resets, lag spikes and shop undos. They also include gold changes and XP readings from real games. The Swift file can only be tested on a Mac.
+The tests play hundreds of simulated games: both styles, both lanes, reduced prices, resets, lag spikes and shop undos. They also include gold changes and XP readings from real games. The Swift files can only be tested on a Mac.

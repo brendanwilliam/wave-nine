@@ -12,9 +12,10 @@ from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from . import overlay
 from .art import MAX_BYTES
 
-PAGE = Path(__file__).parent / "web" / "index.html"
+WEB = Path(__file__).parent / "web"
 
 
 def is_home(address):
@@ -82,9 +83,14 @@ def make(app, port, key=None):
             if not self._ok_host():
                 return
             if self.path == "/":
-                self._send(PAGE.read_bytes(), "text/html; charset=utf-8")
+                self._send((WEB / "index.html").read_bytes(), "text/html; charset=utf-8")
+            elif self.path == "/minions.js":
+                self._send((WEB / "minions.js").read_bytes(), "text/javascript; charset=utf-8")
+            elif self.path.split("?")[0] == "/overlay" and not remote:
+                self._send((WEB / "overlay.html").read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/state":
-                self._send(dict(app.state(), remote=remote, phone=None if remote else app.phone.info()))
+                self._send(dict(app.state(), remote=remote, phone=None if remote else app.phone.info(),
+                                overlay=None if remote else app.overlay.info()))
             elif self.path == "/api/reps":
                 self._send(app.store.reps())
             elif self.path == "/api/export.csv":
@@ -136,6 +142,10 @@ def make(app, port, key=None):
                 app.set_read_xp(body["read_xp"])
             elif self.path == "/api/settings" and isinstance(body.get("phone"), bool):
                 app.phone.turn(body["phone"])
+            elif self.path == "/api/settings" and body.get("overlay") in overlay.SHOWS:
+                app.overlay.set(show=body["overlay"])
+            elif self.path == "/api/settings" and body.get("overlay_spot") in overlay.SPOTS:
+                app.overlay.set(spot=body["overlay_spot"])
             elif self.path == "/api/settings" and body.get("lane") in ("auto", "mid", "side"):
                 app.set_lane(body["lane"])
             else:

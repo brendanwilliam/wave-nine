@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Wave Nine overlay</title>
+<style>
+/* Drawn 430 wide for a 1440-tall game. Everything is in rem, so it grows and shrinks with the game. */
+:root { --bank: #131d27; --line: #4a5f74; --mist: #b7c6d4; --ink: #fff; --gold: #f0cb68; --lost: #ff9d91; }
+html { font-size: calc(100vw / 430); }
+* { box-sizing: border-box; }
+body { margin: 0; height: 100vh; overflow: hidden; background: transparent; color: var(--ink); display: flex; flex-direction: column;
+  font: 500 18rem/1.25 "Avenir Next", "Segoe UI", Ubuntu, sans-serif; font-variant-numeric: tabular-nums; cursor: default; }
+body.low { justify-content: flex-end; }
+#box { background: rgb(15 23 32 / .82); border-radius: 8rem; padding: 12rem 18rem 13rem; }
+#box[hidden] { display: none; }
+#say { margin: 0; font-size: 20rem; font-weight: 600; }
+#score { display: flex; justify-content: space-between; align-items: baseline; white-space: nowrap; }
+#score b { font-size: 38rem; line-height: 1.1; font-weight: 700; }
+#score span { color: var(--mist); }
+#score .earned { color: var(--gold); }
+#lost { display: flex; justify-content: space-between; color: var(--lost); font-weight: 600; }
+#lost.none { color: var(--mist); font-weight: 500; }
+#lost i { font-style: normal; border-radius: 4rem; padding: 0 5rem; margin: 0 -5rem; transition: background-color .6s; }
+#lost.now i { background: #a3281d; color: #fff; transition: none; }
+.row { display: grid; grid-template-columns: 78rem 1fr; align-items: center; margin-top: 11rem; }
+.row svg { display: block; height: 34rem; }
+#next { margin-top: 10rem; color: var(--mist); grid-template-columns: 78rem 1fr 48rem; }
+#next span:last-child { text-align: right; }
+.track { height: 6rem; border-radius: 3rem; background: var(--line); overflow: hidden; }
+.track i { display: block; height: 100%; background: var(--ink); transform-origin: left; transition: transform .35s linear; }
+[hidden] { display: none !important; }
+.m { --c: #8ba1b6; --cut: var(--bank); color: var(--c); }
+.m .f { fill: currentColor; } .m .l { fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; } .m .k { fill: var(--cut); }
+.m .kl { fill: none; stroke: var(--cut); }
+.m.got { --c: var(--gold); }
+.m.miss, .m.likely { --c: #52677c; }
+.m image { clip-path: inset(0 round 4px); filter: grayscale(1) brightness(1.05) opacity(.8); }
+.m.got image { filter: none; }
+.m.miss image, .m.likely image { opacity: .55; }
+.m .x { stroke: #ff5c4f; stroke-width: 4; stroke-linecap: round; fill: none; }
+.m .q { stroke: var(--lost); stroke-width: 2; stroke-dasharray: 4 3; fill: none; }
+@media (prefers-reduced-motion: reduce) { .track i, #lost i { transition: none; } }
+</style>
+</head>
+<body>
+<div id="box" hidden>
+  <p id="say" hidden></p>
+  <div id="score"></div>
+  <div id="lost"></div>
+  <div class="row" id="wave"><span></span><div></div></div>
+  <div class="row" id="next"><span></span><div class="track"><i></i></div><span></span></div>
+</div>
+<script src="/minions.js"></script>
+<script>
+const $ = id => document.getElementById(id);
+const want = new URLSearchParams(location.search), waves = want.get('show') !== 'score';
+document.body.classList.toggle('low', want.get('at') === 'bl');
+const put = (el, html) => { if (el.was !== html) { el.innerHTML = el.was = html; } };
+let before = null, calm = 0;
+
+function render(s) {
+  const r = s.phase === 'done' && s.result, t = r ? r.totals : s.phase === 'running' ? s.totals : null;
+  const say = s.phase === 'need_reset' ? 'Press Reset Game to begin' : r ? (t.cs === t.of ? 'Perfect rep saved' : 'Rep saved') : '';
+  art = s.art || {};
+  $('box').hidden = !t && !say;                  // nothing at all outside a Practice Tool rep
+  $('say').hidden = !say; put($('say'), say);
+  $('score').hidden = $('lost').hidden = !t;
+  const live = s.phase === 'running' && waves;
+  $('wave').hidden = $('next').hidden = !live;
+  if (!t) { before = null; return; }
+  put($('score'), `<div><b>${t.cs}</b><span> / ${t.of} CS</span></div><div><b class="earned">${Math.round(t.gold)}</b><span> / ${Math.round(t.gold + t.gold_missed)} gold</span></div>`);
+  const missed = sum(t.missed);
+  put($('lost'), missed ? `<i>${missed} missed</i><i>${loss(Math.round(t.gold_missed))}</i>` : 'None missed');
+  $('lost').classList.toggle('none', !missed);
+  if (before !== null && missed > before) {      // a new miss lights up for two seconds
+    $('lost').classList.add('now'); clearTimeout(calm);
+    calm = setTimeout(() => $('lost').classList.remove('now'), 2000);
+  }
+  before = missed;
+  if (!live) return;
+  const walking = s.lane.walking.slice().sort((a, b) => a.wave - b.wave);
+  const here = s.waves.find(w => w.wave === s.lane.middle), next = walking[0];
+  const [name, icons] = $('wave').children, [label, track, left] = $('next').children;
+  $('wave').hidden = !here;
+  if (here) { put(name, `Wave ${here.wave}`); put(icons, line(here)); }
+  $('next').hidden = !next;
+  if (next) {
+    put(label, `Wave ${next.wave}`); track.firstChild.style.transform = `scaleX(${next.progress})`; put(left, `${Math.ceil(next.arrives_in)}s`);
+  }
+}
+
+async function tick() {
+  try { render(await (await fetch('/api/state')).json()); }
+  catch (e) { $('box').hidden = true; }
+  setTimeout(tick, 250);
+}
+tick();
+</script>
+</body>
+</html>
