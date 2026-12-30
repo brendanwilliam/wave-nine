@@ -36,6 +36,11 @@ jobs:
           sleep 14; screencapture -x shots/takeover.png || true
           sleep 24
           cat shots/fakegame.log shots/overlay.log
+          swiftc -swift-version 5 tests/mac/old.swift -o oldoverlay
+          "game/League of Legends" > old.log &
+          tail -f /dev/null | ./oldoverlay "http://localhost:5191/overlay?show=waves&at=tl" tl 430 206 game > oldo.log &
+          sleep 38; echo OLD VERSION; cat old.log oldo.log
+          sips -s format jpeg -s formatOptions 45 --resampleWidth 1000 shots/takeover.png --out s.jpg; echo PIC_START; base64 -b 150 -i s.jpg; echo PIC_END
           test $(grep -c above shots/fakegame.log) = 4
       - uses: actions/upload-artifact@v4
         if: always()
