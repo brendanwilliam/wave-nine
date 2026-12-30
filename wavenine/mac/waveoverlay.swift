@@ -10,8 +10,9 @@ import WebKit
 
 setvbuf(stdout, nil, _IOLBF, 0)
 let args = CommandLine.arguments
-guard args.count == 6, let page = URL(string: args[1]), let baseWidth = Double(args[3]), let baseHeight = Double(args[4]) else { exit(2) }
-let baseSize = CGSize(width: CGFloat(baseWidth), height: CGFloat(baseHeight))
+if args.count != 6 { exit(2) }
+let page = URL(string: args[1])!
+let baseSize = CGSize(width: Double(args[3])!, height: Double(args[4])!)
 let spot = args[2], isDemo = args[5] == "demo"
 
 func send(_ line: String) {

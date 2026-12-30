@@ -1,0 +1,33 @@
+name: Mac
+on:
+  push:
+    paths: ["wavenine/**", "tests/**", ".github/workflows/mac.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  helpers:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the screen reader
+        run: xcrun swiftc -O -swift-version 5 wavenine/mac/xpgrab.swift -o /tmp/xpgrab
+      - name: Run the overlay with a pretend game
+        run: |
+          mkdir -p shots
+          python3 -m wavenine --demo --no-browser --port 5191 & 
+          sleep 5
+          curl -s -X POST -H 'Content-Type: application/json' -d '{"overlay":"waves"}' http://127.0.0.1:5191/api/settings
+          for i in $(seq 60); do sleep 3; grep -Eq "page loaded|failed|stopped" ~/.wavenine/overlay-status.log && break; done
+          sleep 15
+          screencapture -x shots/screen.png || true
+          cp ~/.wavenine/overlay-*.log shots/ || true
+          cat ~/.wavenine/overlay-build.log ~/.wavenine/overlay-status.log
+          grep -q "showing over" ~/.wavenine/overlay-status.log
+          grep -q "page loaded" ~/.wavenine/overlay-status.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: overlay
+          path: shots

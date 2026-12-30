@@ -30,6 +30,7 @@ button:hover, select:hover { border-color: var(--mist); }
 
 .top { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 32px; align-items: end; }
 .status { font-size: 30px; line-height: 1.2; font-weight: 600; margin: 0; text-wrap: balance; }
+.demo { background: #4a3a12; border-radius: 6px; padding: 10px 14px; margin: 0 0 20px; }
 .status ~ p { margin: 6px 0 0; max-width: 62ch; }
 .cs { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 44px; white-space: nowrap; font-size: 54px; line-height: 1; font-weight: 700; }
 .cs span { font-size: 22px; font-weight: 500; color: var(--mist); }
@@ -201,6 +202,8 @@ footer p { max-width: 80ch; }
     <div class="acts"><button id="phoneoff">Turn off</button><button id="phoneclose">Close</button></div>
   </dialog>
 
+  <p class="demo" id="demosay" hidden><b>This is a pretend game.</b> It ignores League. To track your own, press Ctrl+C in Terminal and run <code>python3 -m wavenine</code></p>
+
   <div class="top">
     <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p><p class="quiet small" id="xpsay"></p><p class="quiet small" id="oversay"></p></div>
     <div class="cs" id="cs"></div>
@@ -322,7 +325,7 @@ function render(s) {
   if (!remote) {
     drawPhone(s.phone);
     for (const [id, now] of [['overpick', s.overlay.show], ['spotpick', s.overlay.spot]]) if (document.activeElement !== $(id)) $(id).value = now;
-    $('spotbox').hidden = s.overlay.show === 'off'; $('oversay').textContent = s.overlay.message;
+    $('spotbox').hidden = s.overlay.show === 'off'; $('oversay').textContent = s.overlay.message; $('demosay').hidden = !s.demo;
   }
   let totals = null, waves = emptyWaves(), notes = [], live = false;
   if (s.phase === 'no_game') say('Start a Practice Tool game', 'Choose any champion. Wave Nine starts counting by itself.');
