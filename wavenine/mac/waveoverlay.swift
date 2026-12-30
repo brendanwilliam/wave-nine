@@ -26,6 +26,7 @@ final class Overlay: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     let web = WKWebView(frame: .zero)
     let mine = ProcessInfo.processInfo.processIdentifier
     var said = ""
+    var behind = 0                        // checks in a row that found the game in front of us
     var known: [pid_t: Bool] = [:]        // which apps are the League game
 
     func applicationDidFinishLaunching(_ note: Notification) {
@@ -57,22 +58,30 @@ final class Overlay: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         return league && !client
     }
 
-    /// Where the game is, from the top left of the main screen, and what's in front of it.
-    func gameArea() -> (area: CGRect, front: [CGRect])? {
+    struct Game {
+        var area: CGRect          // from the top left of the main screen
+        var layer = 0             // how high it sits. Full-screen games go above nearly everything
+        var front: [CGRect] = []  // windows covering it
+        var underUs = false       // whether the overlay is really in front of it
+    }
+
+    func findGame() -> Game? {
         if isDemo {
             guard let screen = NSScreen.screens.first else { return nil }
             let seen = screen.visibleFrame
-            return (CGRect(x: seen.minX, y: screen.frame.height - seen.maxY, width: seen.width, height: seen.height), [])
+            return Game(area: CGRect(x: seen.minX, y: screen.frame.height - seen.maxY, width: seen.width, height: seen.height), underUs: true)
         }
         let list = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
-        var front: [CGRect] = []
+        var front: [CGRect] = [], underUs = false
         for info in list {                // front to back
-            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t, pid != mine,
-                  let box = info[kCGWindowBounds as String] as? NSDictionary,
+            guard let pid = info[kCGWindowOwnerPID as String] as? pid_t else { continue }
+            if pid == mine { underUs = true; continue }
+            guard let box = info[kCGWindowBounds as String] as? NSDictionary,
                   let area = CGRect(dictionaryRepresentation: box as CFDictionary) else { continue }
+            let layer = info[kCGWindowLayer as String] as? Int ?? 0
             if isGame(pid, info[kCGWindowOwnerName as String] as? String ?? "") {
-                if area.width >= 800 && area.height >= 500 { return (area, front) }
-            } else if info[kCGWindowLayer as String] as? Int == 0 && (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 {
+                if area.width >= 800 && area.height >= 500 { return Game(area: area, layer: layer, front: front, underUs: underUs) }
+            } else if layer == 0 && (info[kCGWindowAlpha as String] as? Double ?? 1) > 0 {
                 front.append(area)
             }
         }
@@ -80,11 +89,12 @@ final class Overlay: NSObject, NSApplicationDelegate, WKNavigationDelegate {
     }
 
     @objc func follow() {
-        guard let (game, front) = gameArea(), let main = NSScreen.screens.first else {
+        guard let found = findGame(), let main = NSScreen.screens.first else {
             panel.orderOut(nil)
             say("STATUS waiting")
             return
         }
+        let game = found.area
         let scale = min(1.6, max(0.62, game.height / 1440)), gap = 0.01 * game.height
         let width = (baseSize.width * scale).rounded(), height = (baseSize.height * scale).rounded()
         var x = game.minX + gap, y = game.minY + gap
@@ -95,15 +105,21 @@ final class Overlay: NSObject, NSApplicationDelegate, WKNavigationDelegate {
         default: break
         }
         let place = CGRect(x: x.rounded(), y: y.rounded(), width: width, height: height)
-        if front.contains(where: { $0.intersects(place) }) {     // another app covers this part of the game
+        if found.front.contains(where: { $0.intersects(place) }) {     // another app covers this part of the game
             panel.orderOut(nil)
             say("STATUS covered")
             return
         }
         let target = NSRect(x: place.minX, y: main.frame.height - place.maxY, width: width, height: height)
         if panel.frame != target { panel.setFrame(target, display: true) }
-        if !panel.isVisible { panel.orderFrontRegardless() }
-        say("STATUS showing over \(Int(game.width))x\(Int(game.height)) at \(Int(game.minX)),\(Int(game.minY))")
+        // Stay just above the game, however high it goes. It climbs when you click into it.
+        let level = NSWindow.Level(rawValue: min(max(NSWindow.Level.screenSaver.rawValue, found.layer + 1), Int(CGWindowLevelForKey(.maximumWindow))))
+        if panel.level != level { panel.level = level }
+        if !panel.isVisible || !found.underUs { panel.orderFrontRegardless() }
+        behind = found.underUs ? 0 : behind + 1
+        if behind == 8 { panel.orderOut(nil) }        // still not in front after two seconds: open it afresh
+        say(behind > 4 ? "STATUS behind the game, which is at level \(found.layer)"
+            : "STATUS showing over \(Int(game.width))x\(Int(game.height)) at \(Int(game.minX)),\(Int(game.minY)), level \(found.layer)")
     }
 
     @objc func reload() { web.load(URLRequest(url: page)) }

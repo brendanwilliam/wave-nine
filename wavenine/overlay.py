@@ -19,6 +19,7 @@ MESSAGES = {
     "waiting": "Overlay: waiting for the League window",
     "covered": "Overlay: hidden while another window covers that part of the game",
     "showing": "",
+    "behind": "Overlay: League is covering it. Try Borderless in League's video settings",
     "not_mac": "Overlay: only works on a Mac so far",
     "no_swift": "Overlay: needs Apple's command line tools. Run xcode-select --install, then turn this on again",
     "failed": "Overlay: it didn't build. Details are in ~/.wavenine/overlay-build.log",

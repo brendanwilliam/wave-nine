@@ -26,6 +26,17 @@ jobs:
           cat ~/.wavenine/overlay-build.log ~/.wavenine/overlay-status.log
           grep -q "showing over" ~/.wavenine/overlay-status.log
           grep -q "page loaded" ~/.wavenine/overlay-status.log
+      - name: Keep the overlay in front of a full-screen game
+        run: |
+          mkdir -p shots game
+          swiftc tests/mac/fakegame.swift -o "game/League of Legends"
+          tool=$(ls ~/.wavenine/bin/waveoverlay-*)
+          "game/League of Legends" > shots/fakegame.log &
+          tail -f /dev/null | "$tool" "http://localhost:5191/overlay?show=waves&at=tl" tl 430 206 game > shots/overlay.log &
+          sleep 14; screencapture -x shots/takeover.png || true
+          sleep 24
+          cat shots/fakegame.log shots/overlay.log
+          test $(grep -c above shots/fakegame.log) = 4
       - uses: actions/upload-artifact@v4
         if: always()
         with:

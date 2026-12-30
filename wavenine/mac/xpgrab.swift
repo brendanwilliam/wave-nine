@@ -85,14 +85,14 @@ func run() async {
             let content = try await findContent()
             guard let window = gameWindow(content) else {
                 send("STATUS no_window")
-                await pause(3)
+                await pause(1)
                 continue
             }
             let frame = window.frame
             let middle = CGPoint(x: frame.midX, y: frame.midY)
             guard let display = content.displays.first(where: { $0.frame.contains(middle) }) ?? content.displays.first else {
                 send("STATUS no_window")
-                await pause(3)
+                await pause(1)
                 continue
             }
             // The strip that holds the portrait at any HUD size, in points. It's tall enough
