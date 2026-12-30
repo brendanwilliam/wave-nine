@@ -66,6 +66,7 @@ class Overlay:
             if turn == self.turn:                # a newer choice may have replaced this one
                 self.state = state
                 self.history = self.history[-99:] + [f"{time.strftime('%H:%M:%S')} {state} {detail}".rstrip()]
+                self.folder.mkdir(parents=True, exist_ok=True)
                 (self.folder / "overlay-status.log").write_text("\n".join(self.history) + "\n")
 
     def _run(self, turn, show, spot):

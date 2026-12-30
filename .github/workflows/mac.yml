@@ -16,10 +16,10 @@ jobs:
       - name: Run the overlay with a pretend game
         run: |
           mkdir -p shots
-          python3 -m wavenine --demo --no-browser --port 5191 & 
+          python3 -m wavenine --demo --no-browser --port 5191 &
           sleep 5
           curl -s -X POST -H 'Content-Type: application/json' -d '{"overlay":"waves"}' http://127.0.0.1:5191/api/settings
-          for i in $(seq 60); do sleep 3; grep -Eq "page loaded|failed|stopped" ~/.wavenine/overlay-status.log && break; done
+          for i in $(seq 60); do sleep 3; grep -Eqs "page loaded|failed|stopped" ~/.wavenine/overlay-status.log && break; done
           sleep 15
           screencapture -x shots/screen.png || true
           cp ~/.wavenine/overlay-*.log shots/ || true

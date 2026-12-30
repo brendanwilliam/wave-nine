@@ -55,6 +55,11 @@ class OverlayTest(unittest.TestCase):
         overlay.follow(1, io.StringIO("STATUS waiting\n"))
         self.assertEqual(overlay.state, "showing")
 
+    def test_works_before_the_folder_exists(self):
+        overlay = Overlay(self.folder / "new", 5190, self.store)
+        overlay._run(overlay.turn, "score", "tl")
+        self.assertTrue((self.folder / "new" / "overlay-status.log").exists())
+
     def test_says_what_is_missing(self):
         for reason in ("no_swift", "failed"):
             overlay = Overlay(self.folder, 5190, self.store)
