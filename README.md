@@ -85,6 +85,8 @@ A minion that dies near you gives XP, but only a last hit gives gold. So XP with
 2. When macOS asks, allow Screen Recording for the app you started Wave Nine from, usually Terminal. Quit that app and start Wave Nine again.
 3. Start a game. The dashboard should say "XP bar: reading".
 
+It works on a monitor, a laptop screen or both, at any resolution and HUD size. If you move the game to another display, it finds the bar again within a few seconds.
+
 Keep the League window visible. If the reader loses sight of it, the dashboard says so and goes back to timing until it returns.
 
 - It looks only at the strip of the League window around your portrait, ten times a second. Nothing leaves your computer.
@@ -104,6 +106,7 @@ Checked against real Practice Tool games on a Mac, on patch 26.24:
 | Mid lane wave timing | Measured from a few reps |
 | Side lane wave timing | Mostly worked out from published minion speeds. Expect it to be a little off. |
 | Misses from the XP bar | One rep, 12 deaths out of 12 correct, at levels 1 and 2. That rep also set the calibration, and levels 3 to 5 are unproven. |
+| XP bar on other screens | A 2560x1440 monitor in a real game. Laptop, 4K and 1080p screens only with resized screenshots, which read within about half a point. |
 | Support's off-role prices, Cull, Windows | Not tested in a real game |
 
 These can throw a count off:
@@ -122,7 +125,7 @@ When you miss a minion, its type and gold are counted, but which *wave* it came 
 | "Start a Practice Tool game" while you're in one | Make sure it's the Practice Tool on the same computer. It doesn't count in other modes. |
 | "Port 5190 is busy" | It may already be running. Otherwise add `--port 5191`. |
 | The count doesn't match the in-game CS | Finish or reset the rep, then keep its log from `~/.wavenine/logs` and [open an issue](https://github.com/brendanwilliam/wave-nine/issues). |
-| The XP bar isn't being read | Run `python3 -m wavenine xptest` during a game. It prints what it reads and saves what it saw to `~/.wavenine/xp-view.png`. |
+| The XP bar isn't being read | Run `python3 -m wavenine xptest` during a game. It prints what it reads and saves what it saw to `~/.wavenine/xp-view.png`. `xp-status.log` beside it lists the window and display it found. |
 | Old reps look wrong after an update | Run `python3 -m wavenine recount`. It recounts every rep that still has a log. |
 
 ## Privacy

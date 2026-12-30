@@ -63,6 +63,19 @@ class Frame:
         a, b, c, e = (1 - fx) * (1 - fy), fx * (1 - fy), (1 - fx) * fy, fx * fy
         return tuple(d[i + k] * a + d[i + 4 + k] * b + d[j + k] * c + d[j + 4 + k] * e for k in (0, 1, 2))
 
+    def shape(self):
+        return self.width, self.height, self.window_width, self.window_height, self.left, self.top
+
+    def black_bar(self):
+        """Rows of solid black at the bottom, as when a 16:9 game fills a taller laptop screen."""
+        rows = 0
+        for y in range(self.height - 1, -1, -1):
+            row = self.data[y * self.width * 4:(y + 1) * self.width * 4]
+            if max(max(row[c::28]) for c in (0, 1, 2)) > 10:       # every 7th pixel is plenty
+                break
+            rows += 1
+        return rows if rows < self.height / 2 else 0
+
     def png(self):
         rows = []
         for y in range(self.height):
@@ -93,6 +106,7 @@ class XpBar:
     def __init__(self):
         self.place = None            # (center x, center y, scale)
         self.match = 0.0
+        self.window = None           # its size and position when the arc was found
 
     def _point(self, place, radius, degrees):
         x, y, scale = place
@@ -150,24 +164,28 @@ class XpBar:
         return x + dx * scale, y + dy * scale, scale * grow
 
     def locate(self, frame):
-        def place(scale, dx=0.0, dy=0.0):
-            return (frame.window_width / 2 - CENTER_LEFT * scale + dx, frame.window_height - CENTER_UP * scale + dy, scale)
-        full = frame.window_height / 1440
-        tries = [place(full * k / 200) for k in range(90, 270)]       # HUD from 45% to 135%
+        tries = []
+        for bar in {0, frame.black_bar()}:
+            bottom, full = frame.window_height - bar, (frame.window_height - 2 * bar) / 1440
+            for k in range(90, 270):                                  # HUD from 45% to 135%
+                scale = full * k / 200
+                tries.append((frame.window_width / 2 - CENTER_LEFT * scale, bottom - CENTER_UP * scale, scale))
         best = max(tries, key=lambda p: self._score(frame, p))
         for _ in range(3):
             best = self._fit(frame, best)
         self.match = self._score(frame, best)
         self.place = best if self.match >= GOOD_MATCH else None
+        self.window = frame.shape()
         return self.place is not None
 
     def read(self, frame):
         """How far around the arc the fill reaches, 0 to 1 (see xp_share), TOO_LOW if it's hidden, or None if the arc isn't there."""
+        if self.window != frame.shape():         # a new resolution, or a different display
+            self.place = None
         if self.place is None and not self.locate(frame):
             return None
-        if self._score(frame, self.place) < GOOD_MATCH:      # covered, moved, or a different screen
-            self.place = None
-            return None
+        if self._score(frame, self.place) < GOOD_MATCH and not self.locate(frame):
+            return None                          # covered, or a different screen
         step, levels = 0.5, []
         for i in range(int((SEEN_FROM - FULL_AT) / step)):
             total = 0.0

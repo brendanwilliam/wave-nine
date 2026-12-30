@@ -10,11 +10,11 @@ from wavenine.xpreader import XpReader
 GOLD, DARK, PURPLE, SCENERY = (45, 80, 110, 255), (4, 5, 4, 255), (226, 26, 130, 255), (120, 110, 100, 255)
 
 
-def draw(fill, hud=1.0, height=1440, empty=False):
-    width, scale = height * 16 // 9, hud * height / 1440
-    left, top = round(width / 2 - 0.36 * height), round(height - 0.135 * height)
-    w, h = round(0.27 * height), round(0.135 * height)
-    cx, cy = width / 2 - CENTER_LEFT * scale, height - CENTER_UP * scale
+def draw(fill, hud=1.0, height=1440, empty=False, width=None, bar=0):
+    width, scale = width or height * 16 // 9, hud * (height - 2 * bar) / 1440
+    left, top = round(width / 2 - 0.36 * height), round(height - 0.21 * height)
+    w, h = round(0.27 * height), round(0.21 * height)
+    cx, cy = width / 2 - CENTER_LEFT * scale, height - bar - CENTER_UP * scale
     edge = EMPTY_AT - fill * (EMPTY_AT - FULL_AT)
     data = bytearray()
     for y in range(h):
@@ -23,7 +23,7 @@ def draw(fill, hud=1.0, height=1440, empty=False):
             for sx, sy in ((-.25, -.25), (.25, -.25), (-.25, .25), (.25, .25)):
                 dx, dy = x + sx + left - cx, y + sy + top - cy
                 r, a = math.hypot(dx, dy) / scale, math.degrees(math.atan2(dy, dx))
-                c = SCENERY
+                c = SCENERY if y + top < height - bar else (0, 0, 0, 255)
                 if not empty and -58 < a < 41:
                     if 52 < r < 57.7 or 66.2 < r < 70.5:
                         c = GOLD
@@ -42,6 +42,20 @@ class Reading(unittest.TestCase):
                 with self.subTest(height=height, hud=hud, fill=fill):
                     self.assertAlmostEqual(bar.read(draw(fill, hud, height)), fill, delta=0.012)
 
+    def test_laptop_screens(self):
+        screens = {"16-inch Retina": dict(width=2475, height=1600), "14-inch": dict(width=1512, height=982),
+                   "Air": dict(width=1470, height=956), "ultrawide": dict(width=3440, height=1440),
+                   "14-inch with black bars": dict(width=1512, height=982, bar=66),
+                   "14-inch Retina with black bars": dict(width=2464, height=1600, bar=107)}
+        for name, screen in screens.items():
+            with self.subTest(screen=name):
+                self.assertAlmostEqual(XpBar().read(draw(0.4, **screen)), 0.4, delta=0.012)
+
+    def test_moving_between_displays(self):
+        bar = XpBar()
+        for screen in (dict(height=1440), dict(width=1512, height=982), dict(width=1512, height=982, bar=66), dict(height=1440)):
+            self.assertAlmostEqual(bar.read(draw(0.4, **screen)), 0.4, delta=0.012)
+
     def test_nearly_empty_and_missing(self):
         self.assertEqual(XpBar().read(draw(0.0)), TOO_LOW)
         self.assertIsNone(XpBar().read(draw(0.5, empty=True)))
@@ -56,6 +70,8 @@ class Pipe(unittest.TestCase):
         reader.follow(io.BytesIO(b"STATUS capturing\n" + head.encode() + f.data))
         self.assertAlmostEqual(reader.value, 0.4, delta=0.012)
         self.assertEqual(reader.state, "reading")
+        reader.follow(io.BytesIO(b"WINDOW League | id | title | 1512x982 at 0,0\n"))
+        self.assertIn("1512x982", (reader.folder / "xp-status.log").read_text())
         reader.follow(io.BytesIO(b"STATUS permission\n"))
         self.assertIsNone(reader.value)
         self.assertIn("Screen Recording", reader.message())

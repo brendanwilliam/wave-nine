@@ -11,6 +11,7 @@ from pathlib import Path
 from .xpbar import Frame, XpBar
 
 SOURCE = Path(__file__).parent / "mac" / "xpgrab.swift"
+LOOK_AGAIN = 1.0             # seconds between searches, which cost far more than a reading
 LOST_AFTER = 5.0             # seconds without finding the bar before saying so
 
 MESSAGES = {
@@ -65,8 +66,11 @@ class XpReader:
     def _set(self, state, detail=""):
         if self.wanted and (state, detail) != (self.state, self.detail):
             self.state, self.detail = state, detail
-            self.history = self.history[-199:] + [f"{time.strftime('%H:%M:%S')} {state} {detail}".rstrip()]
-            (self.folder / "xp-status.log").write_text("\n".join(self.history) + "\n")
+            self._note(f"{state} {detail}".rstrip())
+
+    def _note(self, text):
+        self.history = self.history[-199:] + [f"{time.strftime('%H:%M:%S')} {text}"]
+        (self.folder / "xp-status.log").write_text("\n".join(self.history) + "\n")
 
     # --- the grabber -------------------------------------------------------------
     def build(self):
@@ -116,6 +120,7 @@ class XpReader:
     def follow(self, pipe):
         """Read the grabber's output until it ends."""
         found = saved = time.monotonic()
+        searched, shape = 0.0, None
         while self.wanted:
             line = pipe.readline()
             if not line:
@@ -126,6 +131,8 @@ class XpReader:
                 known = rest and rest[0] in MESSAGES
                 self._set(rest[0] if known else "error", "" if known else " ".join(rest[1:]))
                 found = time.monotonic()
+            elif word == "WINDOW":           # noted so a display that doesn't work can be looked into
+                self._note(line.decode("utf-8", "replace").strip())
             elif word == "FRAME":
                 width, height = int(rest[0]), int(rest[1])
                 body = pipe.read(width * height * 4)
@@ -136,7 +143,13 @@ class XpReader:
                     self.value, found = None, time.monotonic()
                     self._set("no_window")
                     continue
-                value, now = self.bar.read(self.frame), time.monotonic()
+                now = time.monotonic()
+                if self.bar.place is None and shape == self.frame.shape() and now - searched < LOOK_AGAIN:
+                    self.value = None
+                    continue
+                if self.bar.place is None or shape != self.frame.shape():
+                    searched, shape = now, self.frame.shape()
+                value = self.bar.read(self.frame)
                 self.value = value
                 if value is not None:
                     found = now

@@ -96,11 +96,11 @@ A last hit or miss is given to the newest wave in lane that still has that type 
 
 ## Reading the XP bar
 
-`xpgrab.swift` uses ScreenCaptureKit to capture only the League game window, and only a strip at the bottom around the portrait. It writes raw frames to standard output, ten a second. It's compiled on first use into `~/.wavenine/bin`, and again whenever its source changes.
+`xpgrab.swift` uses ScreenCaptureKit to capture only the League game window, and only a strip at the bottom around the portrait. It writes raw frames to standard output, ten a second. Every 2 seconds it checks where the window is, and starts over if it moved, resized or changed display. Retina screens are captured at up to about 1,600 pixels of window height, which is more than enough. It's compiled on first use into `~/.wavenine/bin`, and again whenever its source changes.
 
 `xpbar.py` then:
 
-1. **Finds the arc.** It tries HUD sizes from 45% to 135%, looking for a dark or purple track between two gold rings, then fits circles to the track's edges.
+1. **Finds the arc.** It tries HUD sizes from 45% to 135%, looking for a dark or purple track between two gold rings, then fits circles to the track's edges. The HUD is always centered on the bottom of the game picture, so the shape of the screen doesn't matter. If a 16:9 game has black bars on a taller laptop screen, it measures from the top of the bar. It searches again whenever the window or display changes.
 2. **Measures the fill** along the track, from the level badge upward. The first 6% or so is hidden behind the badge and reads as "too low to see".
 3. **Converts it to XP** with `CURVE`. The arc doesn't fill evenly, so the curve was measured from 12 minion deaths with known XP in a real game, plus one screenshot.
 
@@ -129,7 +129,7 @@ Everything is in `~/.wavenine`:
 | `logs/rep-N.jsonl.gz` | Every snapshot from a rep, for the last 60 |
 | `art/` | Your minion pictures |
 | `bin/` | The compiled screen reader |
-| `xp-status.log` | When the reader gained or lost sight of the bar |
+| `xp-status.log` | Which window and display the reader found, and when it gained or lost sight of the bar |
 | `xp-view.png` | What it saw the last time it couldn't find the bar, or in `xptest` |
 | `xp-build.log` | Compiler messages |
 

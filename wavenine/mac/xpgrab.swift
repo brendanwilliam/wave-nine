@@ -52,9 +52,15 @@ func gameWindow(_ content: SCShareableContent) -> SCWindow? {
         let id = (window.owningApplication?.bundleIdentifier ?? "").lowercased()
         let league = name.contains("league of legends") || name.contains("leagueoflegends") || id.contains("leagueoflegends")
         let client = name.contains("client") && !name.contains("game") || id.contains("leagueclient")
-        return league && !client && window.frame.width >= 1000 && window.frame.height >= 600
+        return league && !client && window.frame.width >= 800 && window.frame.height >= 500
     }
-    return games.max { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }
+    // On a laptop the client can be as big as the game, so go by name before size.
+    func rank(_ window: SCWindow) -> CGFloat {
+        let id = (window.owningApplication?.bundleIdentifier ?? "").lowercased()
+        let game = id.contains("gameclient") || (window.title ?? "").contains("(TM)")
+        return window.frame.width * window.frame.height + (game ? 1_000_000_000 : 0)
+    }
+    return games.max { rank($0) < rank($1) }
 }
 
 func findContent() async throws -> SCShareableContent {
@@ -89,12 +95,15 @@ func run() async {
                 await pause(3)
                 continue
             }
-            // The strip that holds the portrait at any HUD size, in points.
-            let strip = CGRect(x: (frame.midX - 0.36 * frame.height).rounded(), y: (frame.maxY - 0.135 * frame.height).rounded(),
-                               width: (0.27 * frame.height).rounded(), height: (0.135 * frame.height).rounded())
+            // The strip that holds the portrait at any HUD size, in points. It's tall enough
+            // for the black bars a 16:9 game gets on a 16:10 laptop.
+            let strip = CGRect(x: (frame.midX - 0.36 * frame.height).rounded(), y: (frame.maxY - 0.21 * frame.height).rounded(),
+                               width: (0.27 * frame.height).rounded(), height: (0.21 * frame.height).rounded())
             let filter = SCContentFilter(display: display, including: [window])
             var scale: CGFloat = 1
             if #available(macOS 14.0, *) { scale = CGFloat(filter.pointPixelScale) }
+            // Retina screens have more detail than this needs, and smaller pictures are quicker.
+            scale = min(scale, max(1, 1600 / frame.height))
 
             let settings = SCStreamConfiguration()
             settings.sourceRect = strip.offsetBy(dx: -display.frame.minX, dy: -display.frame.minY)
@@ -104,6 +113,7 @@ func run() async {
             settings.pixelFormat = kCVPixelFormatType_32BGRA
             settings.colorSpaceName = CGColorSpace.sRGB
             settings.showsCursor = false
+            settings.scalesToFit = true
 
             let grabber = Grabber()
             grabber.place = [frame.width, frame.height, strip.minX - frame.minX, strip.minY - frame.minY]
@@ -111,6 +121,10 @@ func run() async {
             let stream = SCStream(filter: filter, configuration: settings, delegate: grabber)
             try stream.addStreamOutput(grabber, type: .screen, sampleHandlerQueue: DispatchQueue(label: "wavenine.frames"))
             try await stream.startCapture()
+            let app = window.owningApplication
+            send("WINDOW \(app?.applicationName ?? "?") | \(app?.bundleIdentifier ?? "?") | \(window.title ?? "") | "
+                + "\(Int(frame.width))x\(Int(frame.height)) at \(Int(frame.minX)),\(Int(frame.minY)) | scale \(scale) | "
+                + "display \(Int(display.frame.width))x\(Int(display.frame.height))")
             send("STATUS capturing")
             while !grabber.stopped {
                 await pause(2)
