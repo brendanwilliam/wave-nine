@@ -1,16 +1,24 @@
 # Wave Nine
 
-Tracks your last hitting to level 6 in League's Practice Tool. In a solo lane, the first minion of wave 9 is what levels you to 6.
+A last-hitting trainer for League of Legends' Practice Tool. It runs beside the game, follows your drill to level 6, and shows which minions you missed and what they cost you.
 
-![The Wave Nine dashboard in demo mode, with made-up data](docs/dashboard.png)
+It's named for the wave that matters: in a solo lane, the first minion of wave 9 is what levels you to 6.
 
-Status: checked against simulated games and three real partial Practice Tool reps. Compare your first few reps with the in-game CS.
+![The live dashboard: nine waves, with missed minions struck out and the gold each one cost](docs/dashboard.png)
+
+- **Every minion by type:** melee, caster and cannon, caught or missed, wave by wave.
+- **Gold earned and gold missed,** live and for the whole rep.
+- **Hands-free:** reps start, save and restart by themselves, even when you press Reset Game.
+- **Autos or abilities:** it works out which way you're drilling and tracks the two separately.
+- **Progress over time:** every finished rep goes on a chart.
+
+The pictures here are from demo mode, with made-up data.
 
 ## Install
 
 You need Python 3.9 or newer, on the same computer as League. There are no other packages to install.
 
-1. Check your Python version: `python3 --version` on Mac, `py --version` on Windows. If it's missing or older than 3.9, get it from https://www.python.org/downloads/.
+1. Check your Python version: `python3 --version` on Mac, `py --version` on Windows. If it's missing or too old, get it from [python.org](https://www.python.org/downloads/).
 2. Get the code:
 
    ```
@@ -18,7 +26,7 @@ You need Python 3.9 or newer, on the same computer as League. There are no other
    cd wave-nine
    ```
 
-   Without git, choose Code, then Download ZIP on the GitHub page, and unzip it.
+   Without git, choose **Code**, then **Download ZIP** on the GitHub page, and unzip it.
 3. Start it from that folder:
 
    | | Command | Or double-click |
@@ -26,70 +34,109 @@ You need Python 3.9 or newer, on the same computer as League. There are no other
    | Mac | `python3 -m wavenine` | `start.command` |
    | Windows | `py -m wavenine` | `start.bat` |
 
-The dashboard opens at http://127.0.0.1:5190. Press Ctrl+C in the terminal to stop.
+The dashboard opens at http://127.0.0.1:5190. Press Ctrl+C in the terminal to stop. If macOS blocks `start.command`, use the terminal command instead.
 
-If macOS blocks `start.command`, use the terminal command instead.
+To look around without League, add `--demo`. It plays a pretend game and doesn't touch your saved reps.
 
-| Option | What it does |
-|---|---|
-| `--demo` | Plays a pretend game, so you can look around without League |
-| `--port 5191` | Uses another port if 5190 is busy |
-| `--no-browser` | Doesn't open the dashboard for you |
+**Update:** run `git pull` in the folder, then start it again.
 
-To update, run `git pull`. To uninstall, delete the folder, and delete `~/.wavenine` too if you don't want your saved reps.
+**Uninstall:** delete the folder. Delete `~/.wavenine` too if you don't want your saved reps.
 
 ## Run a drill
 
-1. Open the Practice Tool. The rep starts by itself.
+1. Open the Practice Tool with any champion. The rep starts by itself.
 2. For an autos-only rep, don't spend any skill points. For an abilities rep, level and cast as normal.
-3. The rep saves about 28 seconds after you reach level 6, so wave 9 has time to die. You can end it at level 6 exactly instead (menu at the top right).
-4. Press Reset Game to start the next one.
+3. Farm to level 6. The rep saves once wave 9 has had time to die, up to 28 seconds after you hit 6.
+4. Press Reset Game to go again.
 
-A perfect rep through wave 9 is 57 CS and 1,071 gold. Ending at level 6 makes it 50 CS and 917 gold (waves 1-8).
+If you open Wave Nine partway through a game, press Reset Game to start.
 
-## How it counts
+A perfect rep is **57 CS and 1,071 gold**. If you choose to end at level 6 instead, only waves 1 to 8 count, and it's 50 CS and 917 gold.
 
-- **CS by type:** Riot's local API rounds CS down to tens, so Wave Nine reads your gold five times a second. Melee minions pay 20, casters 14, cannons 50 to 52, and passive gold comes in 1.02 steps.
-- **Off-role lanes:** League pays 25% less for minions until level 3 when you farm outside your assigned role's lane (33% less until level 5 for support). Wave Nine spots the lower prices and adds a note to the rep. XP is cut too, so level 6 comes later.
-- **Missed:** minions that spawned in your lane, minus the ones you caught. The API doesn't report minion deaths, so which wave a miss belongs to is an estimate. A minion turns to "probably missed" 25 to 30 seconds after its wave arrives, and moves back if you catch it after all. On a Mac, the XP bar option below spots misses in about a second.
-- **Wave positions:** each wave has its own row. An upcoming wave fills a bar as it walks from the enemy base to the middle. The wave in the middle, and each finished one, shows the gold you've missed on each missed minion, like -20g, with the wave's total on the same line. Prices are the reduced ones if you're off-role. Spawn times are fixed; arrival is about 22 seconds in mid. In side lanes it is about 31 for the first wave, then 26 to 28. The app works out your lane from when you reach level 2, or you can pick it at the top right. It assumes an even lane.
-- **Resets:** the API's clock may keep running after Reset Game. Wave Nine watches for your level, skill points, CS or gold going back to the start, then checks its clock against the first passive gold at 1:05.
-- **Autos or abilities:** no skill points spent means autos. A mana or energy drop means abilities. Champions without either are marked as a guess, and you can change any rep's style in the table.
-- **Self-check:** each time League's own CS passes a ten, the count is compared, and the rep gets a note if they disagree.
+## Read the dashboard
+
+Yellow is what you got, red is what you lost, and white and gray are timing.
+
+- **Top right:** CS and gold so far, out of everything that has died, with what you missed underneath.
+- **Each row is a wave.** The one with the white border is in the middle of the lane. Waves on their way show a bar and a countdown.
+- **Each minion** is gray until it dies. It lights up if you last hit it, and gets a red strike and its price if you missed it. A dashed outline means *probably* missed; if you catch it after all, it's taken back.
+- **Total** adds up each column for the rep.
+
+![The progress chart, with one line for autos-only reps and one for reps with abilities](docs/progress.png)
+
+- **Progress** charts finished reps by CS %, gold missed or cannons, for one champion or all of them.
+- **Reps** lists everything saved. You can correct a rep's style, delete it, or download it all as a CSV. Reps you reset early are listed but not charted, and ones reset before 1:30 aren't saved.
+
+### Settings
+
+| Setting | Choices |
+|---|---|
+| **Lane** | Leave it on "detect it", or pick yours so wave 1 is timed right. Detection waits for your first last hits and level 2. |
+| **Spot misses** | "By timing" works everywhere, 25 to 30 seconds after a wave arrives. "From my XP bar" takes about a second, on a Mac. See below. |
+| **End the rep** | After wave 9, or the moment you hit level 6. Applies from the next rep. |
+
+**Your own minion pictures:** the app comes with simple icons. To use other art, open "Use your own minion pictures" at the bottom of the dashboard. Pictures stay in `~/.wavenine/art` on your computer. They aren't part of this repo, so its license doesn't cover them.
 
 ## Spot misses from your XP bar (Mac)
 
-A minion that dies near you gives XP, and only a last hit gives gold. So XP without gold is a miss, and the amount says which type. League's API has no XP, so this option reads the purple arc around your portrait instead.
+A minion that dies near you gives XP, but only a last hit gives gold. So XP without gold is a miss, and the amount says which type. League's API doesn't share XP, so this option reads the purple arc around your portrait.
 
-1. Set "Spot misses" to "from my XP bar" at the top of the dashboard. The first time, it builds a small screen reader, which needs Apple's command line tools (`xcode-select --install`).
-2. When macOS asks, allow Screen Recording for the app you started Wave Nine from, usually Terminal. Then quit that app and start Wave Nine again.
-3. To check it, run `python3 -m wavenine xptest` during a game. It prints your XP and saves what it saw to `~/.wavenine/xp-view.png`.
+1. Set **Spot misses** to **from my XP bar**. The first time, it builds a small screen reader, which takes up to a minute and needs Apple's command line tools (`xcode-select --install`).
+2. When macOS asks, allow Screen Recording for the app you started Wave Nine from, usually Terminal. Quit that app and start Wave Nine again.
+3. Start a game. The dashboard should say "XP bar: reading".
 
-It looks only at the strip of the League window around your portrait, ten times a second, and nothing leaves your computer. It finds the arc at any resolution and HUD size. Minions that die more than 1,500 units away give no XP, so those still show up later by timing. It assumes you're alone in lane.
+Keep the League window visible. If the reader loses sight of it, the dashboard says so and goes back to timing until it returns.
 
-It's off by default. It doesn't read game memory or touch the game, but it isn't Riot's official API either, and I found no Riot rule that clearly covers it. Use it at your own discretion.
+- It looks only at the strip of the League window around your portrait, ten times a second. Nothing leaves your computer.
+- Minions that die more than 1,500 units away give no XP, so those are still found by timing.
+- It assumes you're alone in your lane.
 
-## Things that can throw it off
+**Is it allowed?** It doesn't read game memory, touch the game or send input. But it isn't Riot's official API, and I found no Riot rule that clearly covers reading your own screen. It's off by default, and using it is your call.
 
-- Gold from champions, runes or items: Draven, Gangplank, Twisted Fate, First Strike, support items and similar. These reps get a note. Cull is handled.
-- Practice Tool cheats that add gold or levels.
-- Killing jungle camps or enemy champions during the drill.
-- A new patch. Every gold value and timing is in `wavenine/rules.py`, currently for patch 26.24.
+## How sure are the numbers?
 
-## Minion pictures
+Checked against real Practice Tool games on a Mac, on patch 26.24:
 
-The app comes with its own simple icons. To use other art, open "Use your own minion pictures" under the wave list and pick a picture for each minion. They are saved in `~/.wavenine/art` on your computer and aren't part of this repo, so its MIT license doesn't cover them.
+| | How well tested |
+|---|---|
+| Last hits and gold | Five reps, one of them full. Matched League's own CS counter all 8 times they could be compared, which is at every tenth CS. |
+| Off-role prices (25% less) | One rep |
+| Mid lane wave timing | Measured from a few reps |
+| Side lane wave timing | Mostly worked out from published minion speeds. Expect it to be a little off. |
+| Misses from the XP bar | One rep, 12 deaths out of 12 correct, at levels 1 and 2. That rep also set the calibration, and levels 3 to 5 are unproven. |
+| Support's off-role prices, Cull, Windows | Not tested in a real game |
 
-## Your data
+These can throw a count off:
 
-Reps are in `~/.wavenine/reps.db`. Raw logs of the last 60 are in `~/.wavenine/logs`. After an update that changes the counting, `python3 -m wavenine recount` fixes the saved reps that still have a log.
+- **Extra gold** from champions, runes or items, like Draven, Gangplank, Twisted Fate, First Strike and support items. Those reps get a note.
+- **Practice Tool cheats** that add gold or levels.
+- **Jungle camps and enemy champions** killed during the drill.
+- **A new patch** that changes minion gold, XP or timing.
 
-The app sends read requests to League's own local page and, only if you turn it on, looks at your XP bar on screen. It doesn't read game memory, watch your keyboard or send input, and it only counts in the Practice Tool. If you plan to share it with other players, Riot asks you to register it first: https://developer.riotgames.com/docs/lol
+When you miss a minion, its type and gold are counted, but which *wave* it came from is an estimate. So is where each wave is, because League doesn't share minion positions.
 
-Tests: `python3 -m unittest discover tests`
+## If something's wrong
+
+| Problem | Try this |
+|---|---|
+| "Start a Practice Tool game" while you're in one | Make sure it's the Practice Tool on the same computer. It doesn't count in other modes. |
+| "Port 5190 is busy" | It may already be running. Otherwise add `--port 5191`. |
+| The count doesn't match the in-game CS | Finish or reset the rep, then keep its log from `~/.wavenine/logs` and [open an issue](https://github.com/brendanwilliam/wave-nine/issues). |
+| The XP bar isn't being read | Run `python3 -m wavenine xptest` during a game. It prints what it reads and saves what it saw to `~/.wavenine/xp-view.png`. |
+| Old reps look wrong after an update | Run `python3 -m wavenine recount`. It recounts every rep that still has a log. |
+
+## Privacy
+
+Everything stays on your computer, in `~/.wavenine`. The dashboard can only be opened from the same computer. Wave Nine reads League's own local page and, only if you turn it on, your XP bar. It doesn't read game memory, watch your keyboard or send input.
+
+## For developers
+
+[How it works](docs/how-it-works.md) covers the counting, the XP reader, the saved data, and what to change after a patch.
+
+If you plan to share a version with other players, Riot asks you to [register it](https://developer.riotgames.com/docs/lol) first.
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+MIT. See [LICENSE](LICENSE). Minion and XP values come from the [League of Legends Wiki](https://wiki.leagueoflegends.com/en-us/Minion).
 
 Wave Nine isn't endorsed by Riot Games and doesn't reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games, and all associated properties are trademarks or registered trademarks of Riot Games, Inc.
