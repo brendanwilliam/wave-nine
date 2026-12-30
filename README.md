@@ -77,6 +77,17 @@ Yellow is what you got, red is what you lost, and white and gray are timing.
 
 **Your own minion pictures:** the app comes with simple icons. To use other art, open "Use your own minion pictures" at the bottom of the dashboard. Pictures stay in `~/.wavenine/art` on your computer. They aren't part of this repo, so its license doesn't cover them.
 
+## Watch on your phone
+
+On a laptop, League covers the dashboard. Your phone can show it instead.
+
+1. In the dashboard, press **Watch on your phone**.
+2. With your phone on the same Wi-Fi, scan the code with its camera.
+
+If your computer asks whether Python may accept incoming connections, allow it. Your phone stays linked until you press **Turn off**, which ends the link for good. To stop the phone from going dark mid-rep, raise its auto-lock time.
+
+The phone can only look. Anyone on your Wi-Fi who has the link can see your reps, and the connection isn't encrypted, so use it at home and not on public Wi-Fi.
+
 ## Spot misses from your XP bar (Mac)
 
 A minion that dies near you gives XP, but only a last hit gives gold. So XP without gold is a miss, and the amount says which type. League's API doesn't share XP, so this option reads the purple arc around your portrait.
@@ -126,11 +137,12 @@ When you miss a minion, its type and gold are counted, but which *wave* it came 
 | "Port 5190 is busy" | It may already be running. Otherwise add `--port 5191`. |
 | The count doesn't match the in-game CS | Finish or reset the rep, then keep its log from `~/.wavenine/logs` and [open an issue](https://github.com/brendanwilliam/wave-nine/issues). |
 | The XP bar isn't being read | Run `python3 -m wavenine xptest` during a game. It prints what it reads and saves what it saw to `~/.wavenine/xp-view.png`. `xp-status.log` beside it lists the window and display it found. |
+| Your phone can't open the link | Check that both are on the same Wi-Fi, not a guest network, and that a VPN isn't on. On a Mac, look for Python under System Settings, Network, Firewall. |
 | Old reps look wrong after an update | Run `python3 -m wavenine recount`. It recounts every rep that still has a log. |
 
 ## Privacy
 
-Everything stays on your computer, in `~/.wavenine`. The dashboard can only be opened from the same computer. Wave Nine reads League's own local page and, only if you turn it on, your XP bar. It doesn't read game memory, watch your keyboard or send input.
+Everything stays on your computer, in `~/.wavenine`. The dashboard can only be opened from the same computer, unless you turn on the phone view, which shares a view-only copy over your own Wi-Fi. Wave Nine reads League's own local page and, only if you turn it on, your XP bar. It doesn't read game memory, watch your keyboard or send input.
 
 ## For developers
 

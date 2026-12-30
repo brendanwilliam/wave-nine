@@ -14,6 +14,7 @@ from pathlib import Path
 from . import demo, server
 from .art import Art
 from .live import LiveClient, NotReady
+from .phone import Phone
 from .store import Store
 from .tracker import Snapshot, Tracker
 from .xpreader import XpReader
@@ -169,6 +170,7 @@ def main():
     except OSError:
         sys.exit(f"Port {opt.port} is busy. Wave Nine may already be open at "
                  f"http://127.0.0.1:{opt.port}. If not, try --port {opt.port + 1}.")
+    app.phone = Phone(app, opt.port + 10)
     threading.Thread(target=app.run, daemon=True).start()
     url = f"http://127.0.0.1:{opt.port}"
     print(f"Wave Nine is running at {url}\nReps are saved in {folder}\nPress Ctrl+C to stop.")

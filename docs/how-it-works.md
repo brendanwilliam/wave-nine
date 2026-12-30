@@ -31,6 +31,7 @@ It's plain Python with no packages, plus one Swift file for the Mac screen reade
 | `wavenine/rules.py` | Every gold, XP and timing value |
 | `wavenine/store.py` | Saved reps, logs and settings |
 | `wavenine/server.py`, `web/index.html` | The dashboard |
+| `wavenine/phone.py`, `qr.py` | The phone view and the code you scan |
 | `wavenine/art.py` | Your own minion pictures |
 | `wavenine/demo.py` | The pretend game behind `--demo` and most tests |
 
@@ -118,6 +119,15 @@ A caster moves the arc by about 11% at level 1 and under 5% at level 5, so the l
 | Points spent on a champion without either | Abilities | A guess, marked in the table |
 
 A style you set by hand is never overwritten.
+
+## The phone view
+
+Off by default. Turning it on starts a second server on the dashboard's port plus 10 (5200), so the full dashboard never leaves `127.0.0.1`.
+
+- The link holds a random 72-bit key. Opening it sets a cookie, and every other request needs that cookie.
+- Requests that change anything are refused, and so are devices with a public address.
+- The key is saved, so a phone stays linked between sessions. Turning the view off deletes it.
+- It's plain HTTP, so someone already on the same network could read the traffic.
 
 ## Saved data
 

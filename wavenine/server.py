@@ -1,7 +1,14 @@
-"""The dashboard's web server. It listens on this computer only."""
+"""The dashboard's web server.
 
+The full dashboard listens on this computer only. The phone view (see phone.py) is the same page
+with a key: it answers only devices on the home network that have the link, and can't change anything.
+"""
+
+import hmac
+import ipaddress
 import json
 import re
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -10,10 +17,21 @@ from .art import MAX_BYTES
 PAGE = Path(__file__).parent / "web" / "index.html"
 
 
-def make(app, port):
+def is_home(address):
+    try:
+        return ipaddress.ip_address(address).is_private
+    except ValueError:
+        return False
+
+
+def make(app, port, key=None):
+    """With a key, this is the phone view. Without one, it's the full dashboard."""
+    remote = key is not None
     allowed = {f"127.0.0.1:{port}", f"localhost:{port}"}
 
     class Handler(BaseHTTPRequestHandler):
+        timeout = 15
+
         def log_message(self, *args):
             pass
 
@@ -29,7 +47,31 @@ def make(app, port):
             self.end_headers()
             self.wfile.write(body)
 
+        def _ok_phone(self):
+            if not is_home(self.client_address[0]):
+                self._send({"error": "Not on this network"}, status=403)
+                return False
+            if hmac.compare_digest(self.path[1:].encode(), key.encode()):      # the link itself: remember this phone
+                self.send_response(303)
+                self.send_header("Location", "/")
+                self.send_header("Set-Cookie", f"wavenine={key}; Path=/; Max-Age=31536000; HttpOnly; SameSite=Lax")
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Referrer-Policy", "no-referrer")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return False
+            try:
+                given = SimpleCookie(self.headers.get("Cookie", "")).get("wavenine")
+            except CookieError:
+                given = None
+            if given and hmac.compare_digest(given.value.encode(), key.encode()):
+                return True
+            self._send("This phone isn't linked. Scan the code on your computer again.", "text/plain; charset=utf-8", 403)
+            return False
+
         def _ok_host(self):
+            if remote:
+                return self._ok_phone()
             # Stops other websites from reaching the dashboard through your browser.
             if self.headers.get("Host") in allowed:
                 return True
@@ -42,7 +84,7 @@ def make(app, port):
             if self.path == "/":
                 self._send(PAGE.read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/state":
-                self._send(app.state())
+                self._send(dict(app.state(), remote=remote, phone=None if remote else app.phone.info()))
             elif self.path == "/api/reps":
                 self._send(app.store.reps())
             elif self.path == "/api/export.csv":
@@ -58,6 +100,9 @@ def make(app, port):
                 self._send({"error": "Not found"}, status=404)
 
         def do_POST(self):
+            if remote:                   # phones look, and never change anything
+                self.close_connection = True
+                return self._send({"error": "View only"}, status=403)
             if not self._ok_host():
                 return
             upload = re.fullmatch(r"/api/art/(caster|cannon|melee)", self.path)
@@ -89,10 +134,12 @@ def make(app, port):
                 app.set_include_six_wave(body["include_six_wave"])
             elif self.path == "/api/settings" and isinstance(body.get("read_xp"), bool):
                 app.set_read_xp(body["read_xp"])
+            elif self.path == "/api/settings" and isinstance(body.get("phone"), bool):
+                app.phone.turn(body["phone"])
             elif self.path == "/api/settings" and body.get("lane") in ("auto", "mid", "side"):
                 app.set_lane(body["lane"])
             else:
                 return self._send({"error": "Not found"}, status=404)
             self._send({"ok": True})
 
-    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
+    return ThreadingHTTPServer(("" if remote else "127.0.0.1", port), Handler)

@@ -129,6 +129,14 @@ section { margin-top: 56px; }
 .reps button:hover { color: var(--ink); border-color: var(--line); }
 .reps .note { color: var(--mist); font-size: 13px; display: block; max-width: 34ch; }
 .empty { background: var(--bank); border-radius: 6px; padding: 24px; margin: 0; }
+dialog { background: var(--bank); color: var(--ink); border: 1px solid var(--line); border-radius: 8px; padding: 24px; width: min(400px, calc(100vw - 32px)); }
+dialog::backdrop { background: rgb(8 14 20 / .7); }
+dialog p { margin: 10px 0 0; }
+dialog svg { display: block; width: 220px; margin: 18px auto; border-radius: 6px; }
+dialog .link { overflow-wrap: anywhere; user-select: all; }
+dialog .acts { display: flex; justify-content: flex-end; gap: 8px; margin-top: 20px; }
+/* On the phone you only watch, so everything that changes something is gone. */
+.remote .opts, .remote .artbox, .remote #csv, .remote .reps button { display: none; }
 footer { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
 footer p { max-width: 80ch; }
 @media (max-width: 640px) {
@@ -169,8 +177,14 @@ footer p { max-width: 80ch; }
         <option value="true">after wave 9, the level 6 wave</option>
         <option value="false">the moment I hit level 6</option>
       </select>
-    </label></div>
+    </label>
+    <button id="phone">Watch on your phone</button></div>
   </header>
+  <dialog id="phonebox" aria-labelledby="phonetitle">
+    <h2 id="phonetitle">Watch on your phone</h2>
+    <div id="phonesay"></div>
+    <div class="acts"><button id="phoneoff">Turn off</button><button id="phoneclose">Close</button></div>
+  </dialog>
 
   <div class="top">
     <div aria-live="polite"><p class="status" id="status">Connecting</p><p class="quiet" id="detail"></p><p class="quiet small" id="xpsay"></p></div>
@@ -221,7 +235,7 @@ const STYLE = { autos: 'Autos only', abilities: 'With abilities' };
 const clock = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
 const esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const post = (url, body) => fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body || {}) });
-let reps = [], saved = null, showAll = false;
+let reps = [], saved = null, showAll = false, remote = false;
 
 /* Original icons, drawn in a 32 x 32 box (the cannon is 40 wide). */
 const ICON = {
@@ -324,6 +338,8 @@ function render(s) {
     put($('detail'), b || '');
   };
   const styled = k => `<span class="dot ${k}"></span>${STYLE[k]}`;
+  remote = s.remote; document.body.classList.toggle('remote', remote);
+  if (!remote) drawPhone(s.phone);
   let totals = null, waves = emptyWaves(), notes = [], live = false;
   if (s.phase === 'no_game') say('Start a Practice Tool game', 'Choose any champion. Wave Nine starts counting by itself.');
   else if (s.phase === 'wrong_mode') say('Paused outside the Practice Tool', `League reports this game mode as ${esc(s.mode)}. Wave Nine only counts in the Practice Tool.`);
@@ -354,9 +370,28 @@ function render(s) {
   if (saved !== s.saved) { saved = s.saved; loadReps(); }
 }
 
+/* The code to scan, and a way to shut the phone view again. */
+function drawPhone(p) {
+  $('phoneoff').hidden = !p.on;
+  put($('phonesay'), !p.on ? '<p>Turning on\u2026</p>' : p.problem ? `<p role="alert">${esc(p.problem)}</p>`
+    : `<p class="small quiet">With your phone on the same Wi-Fi, point its camera at this code.</p>
+      <svg viewBox="-4 -4 ${p.code.size + 8} ${p.code.size + 8}" shape-rendering="crispEdges" role="img" aria-label="Code that opens Wave Nine on your phone"><path fill="#fff" d="M-4-4h${p.code.size + 8}v${p.code.size + 8}h-${p.code.size + 8}z"/><path fill="#000" d="${p.code.path}"/></svg>
+      <p class="small link">${esc(p.url)}</p>
+      <p class="small quiet">Anyone on your Wi-Fi with this link can see your reps, but can\u2019t change anything. Turning this off ends the link.</p>`);
+}
+$('phone').onclick = () => { $('phonebox').showModal(); post('/api/settings', { phone: true }); };
+$('phoneclose').onclick = () => $('phonebox').close();
+$('phoneoff').onclick = async () => { $('phonebox').close(); await post('/api/settings', { phone: false }); };
+
 async function tick() {
-  try { render(await (await fetch('/api/state')).json()); }
-  catch (e) { $('status').textContent = 'Wave Nine has stopped'; $('detail').textContent = 'Start it again, then reload this page.'; }
+  try {
+    const reply = await fetch('/api/state', { signal: AbortSignal.timeout(5000) });
+    if (reply.status === 403) { put($('detail'), 'Scan the code on your computer again.'); $('status').textContent = 'This phone isn\u2019t linked'; }
+    else render(await reply.json());
+  } catch (e) {
+    $('status').textContent = remote ? 'Can\u2019t reach your computer' : 'Wave Nine has stopped';
+    put($('detail'), remote ? 'Check that Wave Nine is running and both are on the same Wi-Fi. This page keeps trying.' : 'Start it again, then reload this page.');
+  }
   setTimeout(tick, 300);
 }
 
@@ -425,7 +460,7 @@ function drawReps() {
     const notes = (r.complete ? [] : [`Reset early at ${clock(r.clock)}`]).concat(!r.style_fixed && r.style_sure === 'guess' ? ['Style is a guess'] : [], r.notes);
     const cell = k => `<td>${t.got[k]}<span class="quiet"> / ${t.got[k] + t.missed[k]}</span></td>`;
     return `<tr><td>${when}</td><td>${esc(r.champion)}${notes.map(n => `<span class="note">${esc(n)}</span>`).join('')}</td>
-      <td><span class="dot ${r.style}"></span><select data-id="${r.id}" aria-label="Style"${r.style_fixed ? '' : ` title="${esc(r.style_why)}"`}>${Object.keys(STYLE).map(k => `<option value="${k}"${k === r.style ? ' selected' : ''}>${STYLE[k]}</option>`).join('')}</select></td>
+      <td><span class="dot ${r.style}"></span>${remote ? STYLE[r.style] : `<select data-id="${r.id}" aria-label="Style"${r.style_fixed ? '' : ` title="${esc(r.style_why)}"`}>${Object.keys(STYLE).map(k => `<option value="${k}"${k === r.style ? ' selected' : ''}>${STYLE[k]}</option>`).join('')}</select>`}</td>
       <td><strong>${t.cs}</strong><span class="quiet"> / ${t.of}</span></td>${cell('melee')}${cell('caster')}${cell('cannon')}
       <td>${Math.round(t.gold)}</td><td class="${t.gold_missed ? 'lost' : ''}">${loss(Math.round(t.gold_missed))}</td><td>${r.six_at ? clock(r.six_at) : 'No'}</td><td><button data-del="${r.id}">Delete</button></td></tr>`;
   }).join('');
