@@ -34,7 +34,7 @@ jobs:
           "game/League of Legends" > shots/fakegame.log &
           tail -f /dev/null | "$tool" "http://localhost:5191/overlay?show=waves&at=tl" tl 430 206 game > shots/overlay.log &
           sleep 14; screencapture -x shots/takeover.png || true
-          sleep 24
+          sleep 24; pkill -f waveoverlay || true
           cat shots/fakegame.log shots/overlay.log
           test $(grep -c above shots/fakegame.log) = 4
       - uses: actions/upload-artifact@v4

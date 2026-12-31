@@ -92,7 +92,7 @@ The phone can only look. Anyone on your Wi-Fi who has the link can see your reps
 
 Set **Overlay** at the top of the dashboard to "score", or to "score and waves" to add the wave you're on and how far away the next one is. It sits in a corner of the League window, follows it between screens, and lights up red for two seconds when you miss a minion.
 
-- **Use Borderless or Windowed** in League's video settings. macOS may not draw anything over Full Screen.
+- **Use Borderless or Windowed** in League's video settings. The overlay should stay on top of Full Screen too, but that's less certain.
 - **It never gets in the way of the mouse.** Clicks go straight through to the game.
 - **To try it without a game,** run `python3 -m wavenine --demo` and turn it on. It shows up on your main screen.
 - The first time, it takes up to a minute to build, and needs Apple's command line tools.

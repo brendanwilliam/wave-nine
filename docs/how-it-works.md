@@ -127,6 +127,7 @@ A style you set by hand is never overwritten.
 `waveoverlay.swift` opens a borderless, see-through window above other windows, and shows `/overlay` from the dashboard's server in it. It ignores the mouse and never takes focus. Nothing is added to the game.
 
 - Four times a second it asks macOS for the League window's position, which needs no permission. It moves with the window and scales with its height.
+- A full-screen game climbs above other windows when you click into it, so the overlay sits one level higher than the game and checks that it's really in front. `tests/mac/fakegame.swift` stands in for League to test this.
 - It hides when League isn't on screen, or when another app covers that part of the game.
 - The page draws nothing unless a Practice Tool rep is running, waiting to start or just saved.
 - It isn't in the XP reader's picture, because that captures only League's own window.
